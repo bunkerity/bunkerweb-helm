@@ -40,7 +40,7 @@ spec:
             - configMapRef:
                 name: mcp-{{ include "bunkerweb.fullname" . }}-config
             {{- if not .Values.mcp.secrets.existingSecret }}
-            {{- if or .Values.mcp.secrets.bunkerwebApiToken .Values.mcp.secrets.bunkerwebBasicUsername }}
+            {{- if or .Values.mcp.secrets.bunkerwebApiToken .Values.mcp.secrets.bunkerwebBasicUsername .Values.mcp.secrets.websocketToken }}
             - secretRef:
                 name: mcp-{{ include "bunkerweb.fullname" . }}-secrets
             {{- end }}

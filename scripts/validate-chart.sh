@@ -415,7 +415,8 @@ EOF
     log_success "extraEnvs dedupe tests completed"
 }
 
-# mcp.extraEnvs, mcp.volumes and mcp.volumeMounts render together (read-only log mount).
+# mcp.extraEnvs, mcp.volumes and mcp.volumeMounts render together (read-only log mount),
+# and a lone mcp.secrets.websocketToken imports the generated Secret.
 test_mcp_extras() {
     log_info "Testing MCP extraEnvs, volumes and volumeMounts..."
     local output dep mounts values="$TEMP_DIR/mcp-extras.yaml"
@@ -462,6 +463,18 @@ EOF
         return 1
     fi
     log_success "    ✓ Log volume, readOnly mount, MCP_READ_ONLY, BUNKERWEB_LOGS_PATH and websocket-token render together"
+
+    if ! render --set mcp.enabled=true --set mcp.secrets.websocketToken=dummy; then
+        log_error "    ✗ Failed to render mcp.secrets.websocketToken alone"
+        echo "$output"
+        return 1
+    fi
+    if ! contains "$(source_block mcp-secret.yaml)" "BUNKERWEB_WEBSOCKET_TOKEN" \
+        || ! contains "$(source_block mcp-deployment.yaml)" "name: mcp-test-bunkerweb-secrets"; then
+        log_error "    ✗ websocketToken alone must create the Secret and import it into the MCP Deployment"
+        return 1
+    fi
+    log_success "    ✓ websocketToken alone imports the generated Secret"
 
     assert_render_fails \
         "mcp.extraEnvs as a string should have failed to render" \
