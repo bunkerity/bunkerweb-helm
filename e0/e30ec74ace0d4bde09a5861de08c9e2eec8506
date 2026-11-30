@@ -1,0 +1,100 @@
+charts/bunkerweb/templates/mcp-deployment.yaml
+  s_3a11d858f320d0::t_1b30e074cd8e1c 117-119,127
+  s_9d0a51a893006a::t_b4cba7a6029fca 28-35
+  s_54c450493c0dd6::t_aa494679e27d48 128-130,132-133
+  s_694652428e833d::t_bc031c745935e8 131
+charts/bunkerweb/values.yaml
+  s_54c450493c0dd6::t_ec6273f0cdaa61 1953-1955,1968-1969,1972
+  s_54c450493c0dd6::t_aae29fb7d7686e 2018-2020
+  s_54c450493c0dd6::t_852066e2a565da 1986-1988
+  s_694652428e833d::t_6f1eb8ad388295 1958-1960
+  s_54c450493c0dd6::t_b3a5f1091963ab 1850
+  s_54c450493c0dd6::t_1d08d6aa522c47 1942
+  s_3a11d858f320d0::t_3e8c7ffe0dd840 1970-1971
+  s_3a11d858f320d0::t_be3f2c1e3f960d 1956-1957,1963-1967
+  s_694652428e833d::t_b89fd277a3027b 1973
+scripts/validate-chart.sh
+  s_9d0a51a893006a::t_2945eb8bf44e62 635-657
+  s_54c450493c0dd6::t_5b43eb8ea2b73c 1210
+  s_3a11d858f320d0::t_a3bd10849cb4f7 245-252,266-269,272-274
+  s_54c450493c0dd6::t_7d1284f3393170 574
+  s_694652428e833d::t_bed54c2c455635 253-263,539-542,586-589,597,599-601,616-626,628-633
+  s_3a11d858f320d0::t_9ee382fd54a748 590-596,598,602-615,634,658,667-699,702
+  s_3a11d858f320d0::t_9d60bf119e08d2 264-265,270-271
+  s_54c450493c0dd6::t_8909fd971a5cd3 517-538,543-565,567-570,572-573,575-585,659-666,700-701,703-706
+  s_54c450493c0dd6::t_6b11058bcc2adc 566
+  s_54c450493c0dd6::t_f2a970418b1e7b 571
+  s_7f235be0a1a1e2::t_1e8f0cc8b1f999 627
+charts/bunkerweb/templates/_helpers.tpl
+  s_694652428e833d::t_bc031c745935e8 256,258-259,278-289
+  s_3a11d858f320d0::t_605a21cf6e77b1 270
+  s_54c450493c0dd6::t_1a6979e5699ea8 251,260-261,272-273,276-277,290-293
+  s_3a11d858f320d0::t_fb8bbe50a5c29d 252-255,257,262,265-266,268-269,271,274-275
+  s_3a11d858f320d0::t_ff87afe91ce392 263-264,267
+CHANGELOG.md
+  s_54c450493c0dd6::t_4d6128b1923de8 16,18
+  s_694652428e833d::t_6f1eb8ad388295 19
+docs/values.md
+  s_3a11d858f320d0::t_f8b991bde48956 794
+  s_54c450493c0dd6::t_eeca600bacf030 758,778,785,795
+README.md
+  s_694652428e833d::t_6f1eb8ad388295 146
+charts/bunkerweb/templates/mcp-websocket-token-secret.yaml
+  s_694652428e833d::t_bc031c745935e8 4
+  s_3a11d858f320d0::t_e1eb77e1a6db52 1-3,5-6,8,12,18,21
+  s_54c450493c0dd6::t_525a88533f394d 7,9-11,13-17,19-20,22-25
+charts/bunkerweb/templates/NOTES.txt
+  s_3a11d858f320d0::t_46522aa8450554 146
+  s_54c450493c0dd6::t_f27d1dccbc8d26 136-145,147-153
+examples/mcp-integration.yaml
+  s_3a11d858f320d0::t_18d53a9a6eaa14 10
+  s_54c450493c0dd6::t_a1ce81cfc45403 8-9,11-12,26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e0e30ec74ace0d4bde09a5861de08c9e2eec8506",
+  "prompts": {},
+  "sessions": {
+    "s_3a11d858f320d0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "25d4957d-03de-4347-973f-76c68b1e6214",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_54c450493c0dd6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50a41775-ae1b-4c9d-9e9a-4d6a1ccc9c7d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_694652428e833d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56ee6ce3-4059-4679-940f-d0fa37897eeb",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_7f235be0a1a1e2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "afffd46a-4b0e-4115-8aa6-ff9667460b0f",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_9d0a51a893006a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7dc08627-18fb-4053-ae54-424136a9b703",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    }
+  }
+}
