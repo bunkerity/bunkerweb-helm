@@ -35,37 +35,7 @@ spec:
           image: {{ .Values.mcp.repository }}:{{ .Values.mcp.tag }}
           imagePullPolicy: {{ .Values.mcp.pullPolicy }}
           env:
-            - name: WORKERS
-              value: {{ .Values.mcp.config.workers | quote }}
-          {{- if and (not .Values.mcp.secrets.existingSecret) (empty .Values.mcp.secrets.bunkerwebApiToken) (ne (include "bunkerweb.apiTokenSource" .) "") }}
-            {{- include "bunkerweb.apiTokenEnv" (dict "root" . "name" "BUNKERWEB_API_TOKEN") | nindent 12 }}
-          {{- end }}
-          {{- if .Values.mcp.secrets.existingSecret }}
-            - name: BUNKERWEB_API_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: "{{ .Values.mcp.secrets.existingSecret }}"
-                  key: api-token
-                  optional: true
-            - name: BUNKERWEB_BASIC_USERNAME
-              valueFrom:
-                secretKeyRef:
-                  name: "{{ .Values.mcp.secrets.existingSecret }}"
-                  key: admin-username
-                  optional: true
-            - name: BUNKERWEB_BASIC_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: "{{ .Values.mcp.secrets.existingSecret }}"
-                  key: admin-password
-                  optional: true
-            - name: BUNKERWEB_WEBSOCKET_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: "{{ .Values.mcp.secrets.existingSecret }}"
-                  key: websocket-token
-                  optional: true
-          {{- end }}
+            {{- include "bunkerweb.mergeEnv" (dict "chart" (include "bunkerweb.mcp.env" .) "extra" .Values.mcp.extraEnvs) | nindent 12 }}
           envFrom:
             - configMapRef:
                 name: mcp-{{ include "bunkerweb.fullname" . }}-config
@@ -95,10 +65,53 @@ spec:
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          {{- with .Values.mcp.volumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
       terminationGracePeriodSeconds: {{ .Values.mcp.terminationGracePeriodSeconds }}
       {{- include "bunkerweb.podNodeTolerations" (dict "comp" .Values.mcp "root" .Values) }}
       {{- with .Values.topologySpreadConstraints }}
       topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.mcp.volumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}
+
+{{/* Chart-generated mcp container env, merged with extraEnvs by bunkerweb.mergeEnv. */}}
+{{- define "bunkerweb.mcp.env" -}}
+- name: WORKERS
+  value: {{ .Values.mcp.config.workers | quote }}
+{{- if and (not .Values.mcp.secrets.existingSecret) (empty .Values.mcp.secrets.bunkerwebApiToken) (ne (include "bunkerweb.apiTokenSource" .) "") }}
+{{- include "bunkerweb.apiTokenEnv" (dict "root" . "name" "BUNKERWEB_API_TOKEN") | nindent 0 }}
+{{- end }}
+{{- if .Values.mcp.secrets.existingSecret }}
+- name: BUNKERWEB_API_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: "{{ .Values.mcp.secrets.existingSecret }}"
+      key: api-token
+      optional: true
+- name: BUNKERWEB_BASIC_USERNAME
+  valueFrom:
+    secretKeyRef:
+      name: "{{ .Values.mcp.secrets.existingSecret }}"
+      key: admin-username
+      optional: true
+- name: BUNKERWEB_BASIC_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: "{{ .Values.mcp.secrets.existingSecret }}"
+      key: admin-password
+      optional: true
+- name: BUNKERWEB_WEBSOCKET_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: "{{ .Values.mcp.secrets.existingSecret }}"
+      key: websocket-token
+      optional: true
+{{- end }}
+{{- end -}}

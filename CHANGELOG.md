@@ -11,6 +11,10 @@ or `[CI]`.
 > initial-development note because those `0.0.x` numbers were reused across the `1.6.0-rc`
 > rollbacks.
 
+## Unreleased
+
+- [FEATURE] `mcp.extraEnvs`, `mcp.volumes` and `mcp.volumeMounts` add environment variables, volumes and mounts to the MCP Deployment, for example `MCP_READ_ONLY=true`, or a read-only log mount with `BUNKERWEB_LOGS_PATH`. MCP over HTTP also needs a websocket token to serve logs: set `mcp.secrets.websocketToken`, or the `websocket-token` key of `mcp.secrets.existingSecret`.
+
 ## v1.4.0 - 2026/11/20
 
 App version: `1.6.18`.

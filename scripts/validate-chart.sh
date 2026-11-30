@@ -415,6 +415,62 @@ EOF
     log_success "extraEnvs dedupe tests completed"
 }
 
+# mcp.extraEnvs, mcp.volumes and mcp.volumeMounts render together (read-only log mount).
+test_mcp_extras() {
+    log_info "Testing MCP extraEnvs, volumes and volumeMounts..."
+    local output dep mounts values="$TEMP_DIR/mcp-extras.yaml"
+
+    cat > "$values" <<'EOF'
+mcp:
+  enabled: true
+  secrets:
+    existingSecret: mcp-creds
+  extraEnvs:
+    - {name: MCP_READ_ONLY, value: "true"}
+    - {name: BUNKERWEB_LOGS_PATH, value: /var/log/bunkerweb}
+    - {name: WORKERS, value: "2"}
+  volumes:
+    - name: bw-logs
+      persistentVolumeClaim:
+        claimName: bw-logs
+  volumeMounts:
+    - name: bw-logs
+      mountPath: /var/log/bunkerweb
+      readOnly: true
+EOF
+    if ! render -f "$values"; then
+        log_error "    ✗ Failed to render the MCP extras values"
+        echo "$output"
+        return 1
+    fi
+    dep=$(source_block mcp-deployment.yaml)
+    mounts=$(echo "$dep" | grep -A2 -F 'mountPath: /var/log/bunkerweb' || true)
+    if [[ -n "$(duplicate_env_names)" ]]; then
+        log_error "    ✗ Duplicate env names in the MCP Deployment: $(duplicate_env_names)"
+        return 1
+    fi
+    assert_env_entry mcp-deployment.yaml mcp-bunkerweb MCP_READ_ONLY true \
+        && assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_LOGS_PATH /var/log/bunkerweb \
+        && assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_WEBSOCKET_TOKEN "<valueFrom>" \
+        && assert_env_entry mcp-deployment.yaml mcp-bunkerweb WORKERS 2 \
+        || return 1
+    if ! contains "$dep" "key: websocket-token" \
+        || ! contains "$dep" "claimName: bw-logs" \
+        || ! contains "$mounts" "readOnly: true"; then
+        log_error "    ✗ MCP Deployment lacks the websocket-token reference, the log volume or its readOnly mount"
+        echo "$dep"
+        return 1
+    fi
+    log_success "    ✓ Log volume, readOnly mount, MCP_READ_ONLY, BUNKERWEB_LOGS_PATH and websocket-token render together"
+
+    assert_render_fails \
+        "mcp.extraEnvs as a string should have failed to render" \
+        "mcp.extraEnvs must be a list" \
+        --set mcp.enabled=true --set mcp.extraEnvs=oops || return 1
+
+    log_success "MCP extras tests completed"
+}
+
 # Test specific BunkerWeb configurations
 test_bunkerweb_specific() {
     log_info "Testing BunkerWeb-specific configurations..."
@@ -917,6 +973,7 @@ main() {
     test_template_generation
     test_bunkerweb_specific
     test_extra_envs_dedupe
+    test_mcp_extras
 
     echo
     echo "========================================"

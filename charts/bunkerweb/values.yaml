@@ -1887,6 +1887,19 @@ mcp:
       drop:
         - ALL
 
+  # Extra environment variables for the MCP container, as Kubernetes EnvVar entries.
+  # An entry replaces a chart-set variable of the same name.
+  # Example: extraEnvs: [{"name": "MCP_READ_ONLY", "value": "true"}]
+  extraEnvs: []
+
+  # Extra volumes for the MCP pod, for example a copy of the BunkerWeb logs.
+  # Example: volumes: [{"name": "bw-logs", "persistentVolumeClaim": {"claimName": "bw-logs"}}]
+  volumes: []
+
+  # Extra mounts for the MCP container. Mount logs read-only and set BUNKERWEB_LOGS_PATH through extraEnvs to the mount path.
+  # Example: volumeMounts: [{"name": "bw-logs", "mountPath": "/var/log/bunkerweb", "readOnly": true}]
+  volumeMounts: []
+
   # ----- MCP SERVER CONFIGURATION -----
   config:
     # Number of workers for the MCP server
