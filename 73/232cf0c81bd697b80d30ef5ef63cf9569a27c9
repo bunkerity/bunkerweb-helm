@@ -1,0 +1,21 @@
+.github/workflows/mcp-tag.yml
+  s_2e9a89eea154ea::t_1fd7fd3e8213fe 1-89
+CHANGELOG.md
+  s_2e9a89eea154ea::t_fba55f53688e01 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "73232cf0c81bd697b80d30ef5ef63cf9569a27c9",
+  "prompts": {},
+  "sessions": {
+    "s_2e9a89eea154ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fdb85f9f-a7c5-4ec5-ba50-23f89e4b8b12",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    }
+  }
+}
