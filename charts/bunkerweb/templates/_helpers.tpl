@@ -248,6 +248,49 @@ worker instance API. Call with dict "root" . and optionally "name".
 {{- end -}}
 
 {{/*
+Resolve the MCP websocket token source (bunkerweb-mcp 0.8.0 refuses to start over HTTP without
+one). Precedence is: an mcp.extraEnvs BUNKERWEB_WEBSOCKET_TOKEN entry, mcp.secrets.websocketToken,
+mcp.secrets.existingSecret (key websocket-token), then the generated Secret while
+mcp.secrets.generateWebsocketToken is on. Prints extra, token, existing, generated or nothing.
+With extra the chart sets no token env (it would lose in bunkerweb.mergeEnv anyway). With token
+and existingSecret together the token comes from the <fullname>-mcp-websocket-token-inline Secret
+(mcp-websocket-token-secret.yaml), because the chart's mcp-secrets Secret is not imported next to
+an existingSecret; the existingSecret still supplies the other credentials. The generated token
+lives apart, in <fullname>-mcp-websocket-token, so an inline value never seeds it through lookup.
+*/}}
+{{- define "bunkerweb.mcpWebsocketTokenSource" -}}
+{{- $extra := false -}}
+{{- if kindIs "slice" .Values.mcp.extraEnvs -}}
+{{- range .Values.mcp.extraEnvs -}}
+{{- if and (kindIs "map" .) (eq (toString .name) "BUNKERWEB_WEBSOCKET_TOKEN") -}}
+{{- $extra = true -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $extra -}}
+extra
+{{- else if not (empty .Values.mcp.secrets.websocketToken) -}}
+token
+{{- else if .Values.mcp.secrets.existingSecret -}}
+existing
+{{- else if .Values.mcp.secrets.generateWebsocketToken -}}
+generated
+{{- end -}}
+{{- end -}}
+
+{{/*
+Name of the chart-managed MCP websocket token Secret: -inline for an inline token next to an
+existingSecret, else the generated one (the only one reused through lookup).
+*/}}
+{{- define "bunkerweb.mcpWebsocketTokenSecretName" -}}
+{{- if eq (include "bunkerweb.mcpWebsocketTokenSource" .) "generated" -}}
+{{ include "bunkerweb.fullname" . }}-mcp-websocket-token
+{{- else -}}
+{{ include "bunkerweb.fullname" . }}-mcp-websocket-token-inline
+{{- end -}}
+{{- end -}}
+
+{{/*
 Whether any API authentication method is configured.
 */}}
 {{- define "bunkerweb.apiAuthConfigured" -}}

@@ -25,7 +25,14 @@ spec:
         prometheus.io/scrape: "true"
         prometheus.io/port: "8080"
         prometheus.io/path: "/metrics"
-        {{- with .Values.mcp.podAnnotations }}
+        {{- $podAnnotations := .Values.mcp.podAnnotations }}
+        {{- if eq (include "bunkerweb.mcpWebsocketTokenSource" .) "token" }}
+        {{- /* An inline token lives in a Secret: a changed value must roll the pod. Only the hash shows. */}}
+        checksum/mcp-inline-token: {{ include (print $.Template.BasePath (ternary "/mcp-websocket-token-secret.yaml" "/mcp-secret.yaml" (not (empty .Values.mcp.secrets.existingSecret)))) . | sha256sum }}
+        {{- /* A user annotation with the same key would render it twice and could pin an old hash. */}}
+        {{- $podAnnotations = omit (default dict $podAnnotations) "checksum/mcp-inline-token" }}
+        {{- end }}
+        {{- with $podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
@@ -107,11 +114,21 @@ spec:
       name: "{{ .Values.mcp.secrets.existingSecret }}"
       key: admin-password
       optional: true
+{{- end }}
+{{- $tokenSource := include "bunkerweb.mcpWebsocketTokenSource" . }}
+{{- if and .Values.mcp.secrets.existingSecret (eq $tokenSource "existing") }}
 - name: BUNKERWEB_WEBSOCKET_TOKEN
   valueFrom:
     secretKeyRef:
       name: "{{ .Values.mcp.secrets.existingSecret }}"
       key: websocket-token
       optional: true
+{{- end }}
+{{- if or (eq $tokenSource "generated") (and (eq $tokenSource "token") .Values.mcp.secrets.existingSecret) }}
+- name: BUNKERWEB_WEBSOCKET_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: "{{ include "bunkerweb.mcpWebsocketTokenSecretName" . }}"
+      key: websocket-token
 {{- end }}
 {{- end -}}

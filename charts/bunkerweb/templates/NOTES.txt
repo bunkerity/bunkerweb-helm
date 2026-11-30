@@ -133,6 +133,24 @@ pods keep the old token. For GitOps or rendered manifests, use
 settings.apiToken.generate=false with settings.apiToken.fromExistingSecret=true.
 {{- end }}
 
+{{- if and .Values.mcp.enabled (eq (include "bunkerweb.mcpWebsocketTokenSource" .) "generated") }}
+================================================================================
+                      MCP WEBSOCKET TOKEN GENERATION
+================================================================================
+
+The chart generated the MCP token and keeps it in the Kubernetes Secret
+{{ include "bunkerweb.fullname" . }}-mcp-websocket-token.
+The MCP server checks it on /mcp/, /rpc and /ws; clients send it as
+`Authorization: Bearer <token>`. Print it with:
+
+   kubectl get secret {{ include "bunkerweb.fullname" . }}-mcp-websocket-token -n {{ include "bunkerweb.namespace" . }} -o jsonpath='{.data.websocket-token}' | base64 -d
+
+`lookup` returns no existing Secret during `helm template`, `--dry-run` and Argo
+CD, so those rendered tokens are not reproducible. For GitOps or rendered
+manifests, use mcp.secrets.generateWebsocketToken=false with
+mcp.secrets.existingSecret (key websocket-token).
+{{- end }}
+
 ================================================================================
                               NEXT STEPS
 ================================================================================
