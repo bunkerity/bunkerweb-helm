@@ -15,6 +15,7 @@ or `[CI]`.
 
 - [FEATURE] `mcp.extraEnvs`, `mcp.volumes` and `mcp.volumeMounts` add environment variables, volumes and mounts to the MCP Deployment, for example `MCP_READ_ONLY=true`, or a read-only log mount with `BUNKERWEB_LOGS_PATH`. MCP over HTTP also needs a websocket token to serve logs: set `mcp.secrets.websocketToken`, or the `websocket-token` key of `mcp.secrets.existingSecret`.
 - [BUGFIX] `mcp.secrets.websocketToken` set alone now reaches the MCP container: the chart created the Secret but never imported it.
+- [DEPS] `mcp.tag` now defaults to `0.7.0` (was `0.1.0`). Set `mcp.tag` to keep the old image.
 
 ## v1.4.0 - 2026/11/20
 
