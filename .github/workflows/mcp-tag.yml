@@ -1,0 +1,89 @@
+name: Bump MCP image tag
+
+# Weekly: when bunkerity/bunkerweb-mcp has a newer semver release on Docker Hub than
+# `mcp.tag`, open a pull request against dev that bumps `mcp.tag` and its docs/values.md row.
+# Dependabot's `helm` ecosystem is not used: GitHub documents it for Chart.yaml dependencies
+# only, and it would also propose bumps for every other image in values.yaml.
+# Scheduled runs use the workflow file on the default branch (main); the job itself works on dev.
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-tag
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout dev
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          persist-credentials: false
+
+      - name: Open a pull request for a newer bunkerweb-mcp tag
+        run: |
+          set -euo pipefail
+          values=charts/bunkerweb/values.yaml
+
+          current=$(awk '/^mcp:/{f=1;next} f&&/^[^ #]/{f=0} f&&/^  tag:/{gsub(/["'"'"']/,"",$2);print $2;exit}' "$values")
+          [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::mcp.tag '$current' is not a plain semver tag"; exit 1; }
+
+          # shortcut: only the 100 most recently updated tags are read, which always include the newest release.
+          latest=$(curl -fsS --retry 3 'https://hub.docker.com/v2/repositories/bunkerity/bunkerweb-mcp/tags?page_size=100&ordering=last_updated' \
+            | python3 -I -c 'import json,re,sys; v=[t["name"] for t in json.load(sys.stdin)["results"] if re.fullmatch(r"\d+\.\d+\.\d+", t["name"])]; print(max(v, key=lambda s: tuple(map(int, s.split(".")))) if v else "")')
+          [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::no semver tag found for bunkerity/bunkerweb-mcp"; exit 1; }
+
+          if [[ "$latest" == "$current" || "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n 1)" != "$latest" ]]; then
+            echo "mcp.tag $current is current (newest release: $latest)"
+            exit 0
+          fi
+
+          branch="chore/mcp-tag-$latest"
+          if [[ "$(gh pr list --head "$branch" --state all --json number --jq length)" != 0 ]]; then
+            echo "A pull request for $branch already exists"
+            exit 0
+          fi
+
+          sed -i "/^mcp:/,/^[^ #]/ s/^  tag: .*/  tag: $latest/" "$values"
+          OLD="$current" NEW="$latest" python3 -I - <<'PY'
+          import os, re, sys
+          old, new = os.environ["OLD"], os.environ["NEW"]
+          s = open("docs/values.md").read()
+          m = re.search(r'(\| `mcp\.tag` [^\n]*?\| `string` \| )`"' + re.escape(old) + r'"`( *)\|', s)
+          if not m:
+              sys.exit("mcp.tag row not found in docs/values.md")
+          width = len(f'`"{old}"`') + len(m.group(2))
+          cell = f'`"{new}"`'
+          if len(cell) > width:
+              sys.exit("new tag is wider than its docs column: run scripts/generate-docs.py and prettier by hand")
+          open("docs/values.md", "w").write(s[:m.start()] + m.group(1) + cell.ljust(width) + "|" + s[m.end():])
+          PY
+
+          # One line each in values.yaml and docs/values.md, nothing else.
+          [[ "$(git diff --numstat | awk '{a+=$1; d+=$2} END {print a "/" d}')" == "2/2" ]] \
+            || { echo "::error::unexpected diff"; git diff --stat; exit 1; }
+
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "chore(deps): mcp.tag $latest"
+          git push origin "$branch"
+          gh pr create --base dev --head "$branch" \
+            --title "chore(deps): mcp.tag $latest" \
+            --body "Bumps \`mcp.tag\` from $current to $latest, the newest semver tag of \`bunkerity/bunkerweb-mcp\` on Docker Hub, and its row in \`docs/values.md\`.
+
+          Opened by \`.github/workflows/mcp-tag.yml\`. A pull request opened with \`GITHUB_TOKEN\` does not start the validation workflow: close and reopen it to run it. Add a \`CHANGELOG.md\` line before merging if the release matters to chart users."
