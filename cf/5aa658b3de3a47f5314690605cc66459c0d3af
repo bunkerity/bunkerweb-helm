@@ -1,0 +1,43 @@
+scripts/validate-chart.sh
+  s_2e9a89eea154ea::t_6b0ee90c4d0626 419-420,422-428,430-432,434-436,438-467,471-473
+  s_09fa9f8d920423::t_7fe3334f684874 429,468-470
+  s_09fa9f8d920423::t_4a7cdbee4208fd 418,421,433,437
+  s_09fa9f8d920423::t_96c06d83d118bd 976
+docs/values.md
+  s_09fa9f8d920423::t_3236ecaf19500c 744
+  s_09fa9f8d920423::t_4a7cdbee4208fd 761
+  s_09fa9f8d920423::t_3caa101da653c6 762
+CHANGELOG.md
+  s_09fa9f8d920423::t_4a7cdbee4208fd 16
+  s_2e9a89eea154ea::t_fba55f53688e01 14-15,17
+charts/bunkerweb/templates/mcp-deployment.yaml
+  s_09fa9f8d920423::t_7fe3334f684874 38,83
+  s_2e9a89eea154ea::t_6393330ec955c2 68-71,78-82,84-115
+  s_09fa9f8d920423::t_d1030a8517d949 117
+charts/bunkerweb/values.yaml
+  s_09fa9f8d920423::t_0970988ab2cbbc 1890-1902
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "cf5aa658b3de3a47f5314690605cc66459c0d3af",
+  "prompts": {},
+  "sessions": {
+    "s_09fa9f8d920423": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a87d9fd-d2ac-477d-b949-763e80bda0d9",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_2e9a89eea154ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fdb85f9f-a7c5-4ec5-ba50-23f89e4b8b12",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    }
+  }
+}
