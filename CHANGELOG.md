@@ -11,6 +11,14 @@ or `[CI]`.
 > initial-development note because those `0.0.x` numbers were reused across the `1.6.0-rc`
 > rollbacks.
 
+## Unreleased
+
+- [FEATURE] `mcp.extraEnvs`, `mcp.volumes` and `mcp.volumeMounts` add environment variables, volumes and mounts to the MCP Deployment, for example `MCP_READ_ONLY=true`, or a read-only log mount with `BUNKERWEB_LOGS_PATH`.
+- [BUGFIX] `mcp.secrets.websocketToken` set alone now reaches the MCP container: the chart created the Secret but never imported it.
+- [DEPS] `mcp.tag` now defaults to `0.8.0` (was `0.1.0`). Set `mcp.tag` to keep the old image.
+- [SECURITY] `bunkerweb-mcp` 0.8.0 refuses to start without a token, and checks it as `Authorization: Bearer` on `/mcp/`, `/rpc` and `/ws` (`/tools`, `/health`, `/ready` and `/metrics` stay public). The chart now generates it in the Secret `<fullname>-mcp-websocket-token` (`mcp.secrets.generateWebsocketToken`, on by default, kept on upgrade and uninstall), unless one is set, in this order: a `BUNKERWEB_WEBSOCKET_TOKEN` entry in `mcp.extraEnvs`, `mcp.secrets.websocketToken`, then the `websocket-token` key of `mcp.secrets.existingSecret`. An inline token next to `existingSecret` goes into its own Secret `<fullname>-mcp-websocket-token-inline`, and changing it rolls the MCP pod. MCP clients must now send the token: read it with the command in the install notes (or the `values.yaml` comment). To opt out, set `MCP_READ_ONLY=true` or `MCP_ALLOW_UNAUTHENTICATED=true` through `mcp.extraEnvs` and `mcp.secrets.generateWebsocketToken=false`. GitOps (`helm template`, Argo CD) cannot see the stored Secret: use `generateWebsocketToken: false` with `existingSecret`.
+- [CI] `.github/workflows/mcp-tag.yml` opens a pull request each week when `bunkerity/bunkerweb-mcp` has a newer release on Docker Hub.
+
 ## v1.4.0 - 2026/11/20
 
 App version: `1.6.18`.

@@ -143,7 +143,7 @@ The controller runs as either a `GatewayController` or an `IngressController`, n
 Grafana provisions a BunkerWeb dashboard for requests, attacks and instance health (requires the BunkerWeb PRO Prometheus exporter), plus a Kubernetes logs dashboard (requires a Loki datasource receiving your logs).
 
 > [!WARNING]
-> The MCP server has no built-in authentication on `/mcp`. Restrict access with IP whitelisting or network policies before you expose it.
+> The MCP server checks a token (`Authorization: Bearer`) on `/mcp/`, `/rpc` and `/ws`; `/tools`, `/health`, `/ready` and `/metrics` stay public. The chart generates the token in the Secret `<fullname>-mcp-websocket-token` (`<release>-bunkerweb-mcp-websocket-token`, or `<release>-mcp-websocket-token` when the release name contains `bunkerweb`): the install notes print the exact `kubectl get secret ... -o jsonpath='{.data.websocket-token}' | base64 -d` command. A `BUNKERWEB_WEBSOCKET_TOKEN` in `mcp.extraEnvs`, `mcp.secrets.websocketToken` or `mcp.secrets.existingSecret` replaces it, in that order. With `existingSecret` set, an inline `websocketToken` lives in `<fullname>-mcp-websocket-token-inline`; changing it rolls the pod. For GitOps set `mcp.secrets.generateWebsocketToken: false` and `mcp.secrets.existingSecret`. Still restrict access with IP whitelisting or network policies before you expose it.
 
 ## Production checklist
 

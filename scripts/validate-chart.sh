@@ -242,6 +242,36 @@ assert_env_entry() {
     fi
 }
 
+# Print the secretKeyRef Secret name of env entry $2 in the env list $1.
+env_secret_ref() {
+    awk -v name="$2" '
+        $1 == "-" && $2 == "name:" { cur = ($3 == name); next }
+        cur && $1 == "name:" { gsub(/"/, "", $2); print $2; exit }
+    ' <<< "$1"
+}
+
+# Print the MCP pod template annotations of the rendered $output (the lines between the pod
+# template's `annotations:` and `spec:`).
+mcp_pod_annotations() {
+    source_block mcp-deployment.yaml | awk '/^      annotations:/ {f=1; next} /^    spec:/ {f=0} f'
+}
+
+# True if $output references the generated Secret by its exact name (not the -inline Secret).
+renders_generated_secret_name() {
+    [[ $(echo "$output" | grep -cE 'test-bunkerweb-mcp-websocket-token("|$)' || true) -gt 0 ]]
+}
+
+# Render NOTES.txt: `helm template` hides it, so render a scratch copy of the chart where its text
+# sits in a ConfigMap-shaped template. Prints the rendered text (indented by 4).
+render_notes() {
+    local copy="$TEMP_DIR/notes-chart"
+    rm -rf "$copy"
+    cp -r "$CHART_PATH" "$copy"
+    { echo '{{- define "zz.notes" -}}'; cat "$copy/templates/NOTES.txt"; echo '{{- end -}}'; } > "$copy/templates/_zz-notes.tpl"
+    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: zz-notes\ndata:\n  notes: |\n{{ include "zz.notes" . | indent 4 }}\n' > "$copy/templates/zz-notes.yaml"
+    helm template test "$copy" "$@" 2>&1 | awk '/^# Source: bunkerweb\/templates\/zz-notes.yaml/ {f=1; next} /^---/ {f=0} f'
+}
+
 # extraEnvs never duplicate a chart-generated env name (issue #147) and win over it.
 test_extra_envs_dedupe() {
     log_info "Testing extraEnvs dedupe (issue #147) and PDB fields..."
@@ -413,6 +443,265 @@ EOF
     log_success "    ✓ PDB renders minAvailable alone, maxUnavailable by default, and keeps a zero budget"
 
     log_success "extraEnvs dedupe tests completed"
+}
+
+# mcp.extraEnvs, mcp.volumes and mcp.volumeMounts render together (read-only log mount),
+# and a lone mcp.secrets.websocketToken imports the generated Secret.
+test_mcp_extras() {
+    log_info "Testing MCP extraEnvs, volumes and volumeMounts..."
+    local output dep mounts values="$TEMP_DIR/mcp-extras.yaml"
+
+    cat > "$values" <<'EOF'
+mcp:
+  enabled: true
+  secrets:
+    existingSecret: mcp-creds
+  extraEnvs:
+    - {name: MCP_READ_ONLY, value: "true"}
+    - {name: BUNKERWEB_LOGS_PATH, value: /var/log/bunkerweb}
+    - {name: WORKERS, value: "2"}
+  volumes:
+    - name: bw-logs
+      persistentVolumeClaim:
+        claimName: bw-logs
+  volumeMounts:
+    - name: bw-logs
+      mountPath: /var/log/bunkerweb
+      readOnly: true
+EOF
+    if ! render -f "$values"; then
+        log_error "    ✗ Failed to render the MCP extras values"
+        echo "$output"
+        return 1
+    fi
+    dep=$(source_block mcp-deployment.yaml)
+    mounts=$(echo "$dep" | grep -A2 -F 'mountPath: /var/log/bunkerweb' || true)
+    if [[ -n "$(duplicate_env_names)" ]]; then
+        log_error "    ✗ Duplicate env names in the MCP Deployment: $(duplicate_env_names)"
+        return 1
+    fi
+    assert_env_entry mcp-deployment.yaml mcp-bunkerweb MCP_READ_ONLY true \
+        && assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_LOGS_PATH /var/log/bunkerweb \
+        && assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_WEBSOCKET_TOKEN "<valueFrom>" \
+        && assert_env_entry mcp-deployment.yaml mcp-bunkerweb WORKERS 2 \
+        || return 1
+    if ! contains "$dep" "key: websocket-token" \
+        || ! contains "$dep" "claimName: bw-logs" \
+        || ! contains "$mounts" "readOnly: true"; then
+        log_error "    ✗ MCP Deployment lacks the websocket-token reference, the log volume or its readOnly mount"
+        echo "$dep"
+        return 1
+    fi
+    log_success "    ✓ Log volume, readOnly mount, MCP_READ_ONLY, BUNKERWEB_LOGS_PATH and websocket-token render together"
+
+    if ! render --set mcp.enabled=true --set mcp.secrets.websocketToken=dummy; then
+        log_error "    ✗ Failed to render mcp.secrets.websocketToken alone"
+        echo "$output"
+        return 1
+    fi
+    if ! contains "$(source_block mcp-secret.yaml)" "BUNKERWEB_WEBSOCKET_TOKEN" \
+        || ! contains "$(source_block mcp-deployment.yaml)" "name: mcp-test-bunkerweb-secrets"; then
+        log_error "    ✗ websocketToken alone must create the Secret and import it into the MCP Deployment"
+        return 1
+    fi
+    log_success "    ✓ websocketToken alone imports the generated Secret"
+
+    assert_render_fails \
+        "mcp.extraEnvs as a string should have failed to render" \
+        "mcp.extraEnvs must be a list" \
+        --set mcp.enabled=true --set mcp.extraEnvs=oops || return 1
+
+    log_success "MCP extras tests completed"
+}
+
+# bunkerweb-mcp 0.8.0 refuses to start without a websocket token: the chart generates one by
+# default, and an explicit token, an existing Secret, the switch off or an extraEnvs entry wins.
+test_mcp_websocket_token() {
+    log_info "Testing the generated MCP websocket token..."
+    local output env secret="mcp-websocket-token-secret.yaml" ref='name: "test-bunkerweb-mcp-websocket-token"'
+    local on=(--set mcp.enabled=true)
+
+    # Default: the generated Secret and the env reference render, once.
+    if ! render "${on[@]}"; then
+        log_error "    ✗ Failed to render MCP with default values"
+        echo "$output"
+        return 1
+    fi
+    if ! contains "$(source_block "$secret")" "websocket-token:" \
+        || ! contains "$(source_block "$secret")" "helm.sh/resource-policy: keep" \
+        || ! contains "$(source_block "$secret")" "name: test-bunkerweb-mcp-websocket-token" \
+        || ! contains "$(source_block mcp-deployment.yaml)" "$ref" \
+        || ! contains "$(source_block mcp-deployment.yaml)" "key: websocket-token"; then
+        log_error "    ✗ Default MCP must render the generated websocket-token Secret and reference it"
+        return 1
+    fi
+    assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_WEBSOCKET_TOKEN "<valueFrom>" || return 1
+    if contains "$output" "mcp-websocket-token-inline" || [[ -n "$(mcp_pod_annotations | grep -F checksum/ || true)" ]]; then
+        log_error "    ✗ Default (generated) MCP must render no -inline Secret and no token checksum annotation"
+        return 1
+    fi
+    if [[ -n "$(duplicate_env_names)" ]]; then
+        log_error "    ✗ Duplicate env names in the MCP Deployment: $(duplicate_env_names)"
+        return 1
+    fi
+    log_success "    ✓ Default values render the generated websocket-token Secret and its env reference"
+
+    # An explicit token, an existing Secret, the switch off and MCP off render no generated Secret.
+    local case_args
+    for case_args in \
+        "--set mcp.secrets.websocketToken=dummy" \
+        "--set mcp.secrets.existingSecret=mcp-creds" \
+        "--set mcp.secrets.generateWebsocketToken=false"; do
+        # shellcheck disable=SC2086  # the case's --set flags are meant to split
+        if ! render "${on[@]}" $case_args; then
+            log_error "    ✗ Failed to render MCP with $case_args"
+            echo "$output"
+            return 1
+        fi
+        if [[ -n "$(source_block "$secret")" ]] || contains "$output" "mcp-websocket-token"; then
+            log_error "    ✗ '$case_args' must render no generated websocket-token Secret or reference"
+            return 1
+        fi
+    done
+    if ! render "${on[@]}" --set mcp.secrets.websocketToken=dummy \
+        || ! contains "$(source_block mcp-secret.yaml)" "BUNKERWEB_WEBSOCKET_TOKEN: \"dummy\""; then
+        log_error "    ✗ An explicit websocketToken must reach the MCP Secret"
+        return 1
+    fi
+    render "${on[@]}" --set mcp.secrets.existingSecret=mcp-creds
+    assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_WEBSOCKET_TOKEN "<valueFrom>" \
+        && contains "$(source_block mcp-deployment.yaml)" 'name: "mcp-creds"' || return 1
+    render "${on[@]}" --set mcp.secrets.generateWebsocketToken=false
+    env=$(container_env mcp-deployment.yaml mcp-bunkerweb)
+    if contains "$env" "BUNKERWEB_WEBSOCKET_TOKEN"; then
+        log_error "    ✗ generateWebsocketToken=false must render no BUNKERWEB_WEBSOCKET_TOKEN env"
+        return 1
+    fi
+    if ! render || [[ -n "$(source_block "$secret")" ]]; then
+        log_error "    ✗ MCP disabled must render no websocket-token Secret"
+        return 1
+    fi
+    log_success "    ✓ An explicit token, an existing Secret and the switch off each render no generated Secret"
+
+    # websocketToken wins over existingSecret for the token only: the container gets it from a
+    # Secret of its own, apart from the generated one, and the existingSecret keeps the other three
+    # credentials.
+    local inline_ref="test-bunkerweb-mcp-websocket-token-inline"
+    if ! render "${on[@]}" --set mcp.secrets.websocketToken=inline --set mcp.secrets.existingSecret=mcp-creds; then
+        log_error "    ✗ Failed to render MCP with websocketToken and existingSecret"
+        echo "$output"
+        return 1
+    fi
+    assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_WEBSOCKET_TOKEN "<valueFrom>" || return 1
+    env=$(container_env mcp-deployment.yaml mcp-bunkerweb)
+    if [[ "$(env_secret_ref "$env" BUNKERWEB_WEBSOCKET_TOKEN)" != "$inline_ref" ]] \
+        || ! contains "$(source_block "$secret")" "websocket-token: \"$(printf inline | base64)\"" \
+        || ! contains "$(source_block "$secret")" "name: $inline_ref" \
+        || renders_generated_secret_name; then
+        log_error "    ✗ websocketToken with existingSecret must come from its own -inline Secret, never the generated one"
+        return 1
+    fi
+    local cred
+    for cred in BUNKERWEB_API_TOKEN BUNKERWEB_BASIC_USERNAME BUNKERWEB_BASIC_PASSWORD; do
+        if [[ "$(env_secret_ref "$env" "$cred")" != "mcp-creds" ]]; then
+            log_error "    ✗ websocketToken with existingSecret must keep $cred from the existingSecret"
+            return 1
+        fi
+    done
+    if [[ -n "$(duplicate_env_names)" ]]; then
+        log_error "    ✗ Duplicate env names in the MCP Deployment: $(duplicate_env_names)"
+        return 1
+    fi
+    log_success "    ✓ websocketToken beats existingSecret for the token and the other credentials stay"
+
+    # Rotating an inline token changes the MCP pod template, with and without existingSecret; the
+    # same token renders the same annotations; the token itself is never in them.
+    local mode ann_a ann_b ann_a2
+    for mode in "" "--set mcp.secrets.existingSecret=mcp-creds"; do
+        # shellcheck disable=SC2086  # the mode's --set flags are meant to split
+        render "${on[@]}" $mode --set mcp.secrets.websocketToken=token-aaaa; ann_a=$(mcp_pod_annotations)
+        # shellcheck disable=SC2086
+        render "${on[@]}" $mode --set mcp.secrets.websocketToken=token-bbbb; ann_b=$(mcp_pod_annotations)
+        # shellcheck disable=SC2086
+        render "${on[@]}" $mode --set mcp.secrets.websocketToken=token-aaaa; ann_a2=$(mcp_pod_annotations)
+        if ! contains "$ann_a" "checksum/mcp-inline-token" || [[ "$ann_a" == "$ann_b" ]] || [[ "$ann_a" != "$ann_a2" ]] \
+            || contains "$ann_a" "token-aaaa"; then
+            log_error "    ✗ websocketToken ${mode:-alone} must change the MCP pod annotations when it changes, stay equal when it does not, and never show the token"
+            return 1
+        fi
+    done
+    log_success "    ✓ Rotating an inline websocketToken changes the MCP pod template"
+
+    # A user pod annotation with the chart's checksum key must not shadow it: the key renders once,
+    # the value still follows the token, and the user's other annotations stay.
+    local key="checksum/mcp-inline-token" user_ann=(--set "mcp.podAnnotations.checksum/mcp-inline-token=x" --set mcp.podAnnotations.team=web)
+    for mode in "" "--set mcp.secrets.existingSecret=mcp-creds"; do
+        # shellcheck disable=SC2086
+        render "${on[@]}" $mode "${user_ann[@]}" --set mcp.secrets.websocketToken=token-aaaa; ann_a=$(mcp_pod_annotations)
+        # shellcheck disable=SC2086
+        render "${on[@]}" $mode "${user_ann[@]}" --set mcp.secrets.websocketToken=token-bbbb; ann_b=$(mcp_pod_annotations)
+        if [[ $(echo "$ann_a" | grep -cF -- "$key:" || true) -ne 1 ]] || [[ "$ann_a" == "$ann_b" ]] \
+            || contains "$ann_a" "$key: x" || ! contains "$ann_a" "team: web"; then
+            log_error "    ✗ A user $key annotation (websocketToken ${mode:-alone}) must not duplicate or shadow the chart's, and other annotations must stay"
+            echo "$ann_a"
+            return 1
+        fi
+    done
+    # Other modes render the user's annotation unchanged.
+    render "${on[@]}" "${user_ann[@]}"
+    if ! contains "$(mcp_pod_annotations)" "$key: x"; then
+        log_error "    ✗ Outside inline-token mode the user's $key annotation must render unchanged"
+        return 1
+    fi
+    log_success "    ✓ A user checksum/mcp-inline-token annotation cannot shadow the inline-token checksum"
+
+    # An extraEnvs entry replaces the chart's, even with every other source set.
+    if ! render "${on[@]}" --set 'mcp.extraEnvs[0].name=BUNKERWEB_WEBSOCKET_TOKEN' --set 'mcp.extraEnvs[0].value=mine'; then
+        log_error "    ✗ Failed to render the extraEnvs override"
+        echo "$output"
+        return 1
+    fi
+    assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_WEBSOCKET_TOKEN mine || return 1
+    if [[ -n "$(duplicate_env_names)" ]]; then
+        log_error "    ✗ Duplicate env names in the MCP Deployment: $(duplicate_env_names)"
+        return 1
+    fi
+    # No generated Secret, and no NOTES token section (the default render has one: positive control).
+    if [[ -n "$(source_block "$secret")" ]] || contains "$output" "mcp-websocket-token"; then
+        log_error "    ✗ An extraEnvs token must render no generated websocket-token Secret"
+        return 1
+    fi
+    if ! contains "$(render_notes "${on[@]}")" "MCP WEBSOCKET TOKEN GENERATION"; then
+        log_error "    ✗ Default NOTES must carry the MCP websocket token section"
+        return 1
+    fi
+    if contains "$(render_notes "${on[@]}" --set 'mcp.extraEnvs[0].name=BUNKERWEB_WEBSOCKET_TOKEN' --set 'mcp.extraEnvs[0].value=mine')" "MCP WEBSOCKET TOKEN GENERATION"; then
+        log_error "    ✗ An extraEnvs token must render no NOTES token section"
+        return 1
+    fi
+    for case_args in \
+        "--set mcp.secrets.existingSecret=mcp-creds" \
+        "--set mcp.secrets.websocketToken=dummy"; do
+        # shellcheck disable=SC2086
+        render "${on[@]}" $case_args --set 'mcp.extraEnvs[0].name=BUNKERWEB_WEBSOCKET_TOKEN' --set 'mcp.extraEnvs[0].value=mine'
+        assert_env_entry mcp-deployment.yaml mcp-bunkerweb BUNKERWEB_WEBSOCKET_TOKEN mine || return 1
+        if [[ -n "$(source_block "$secret")" ]]; then
+            log_error "    ✗ '$case_args' with an extraEnvs token must render no dedicated websocket-token Secret"
+            return 1
+        fi
+    done
+    log_success "    ✓ An extraEnvs BUNKERWEB_WEBSOCKET_TOKEN replaces the chart's and drops the Secret and the NOTES section"
+
+    # NOTES prints the kubectl command in the workload namespace.
+    local notes
+    notes=$(render_notes "${on[@]}" --set namespaceOverride=workload-ns)
+    if ! contains "$notes" "mcp-websocket-token -n workload-ns -o jsonpath"; then
+        log_error "    ✗ NOTES kubectl command must use -n workload-ns with namespaceOverride"
+        return 1
+    fi
+    log_success "    ✓ NOTES kubectl command follows namespaceOverride"
+
+    log_success "MCP websocket token tests completed"
 }
 
 # Test specific BunkerWeb configurations
@@ -917,6 +1206,8 @@ main() {
     test_template_generation
     test_bunkerweb_specific
     test_extra_envs_dedupe
+    test_mcp_extras
+    test_mcp_websocket_token
 
     echo
     echo "========================================"
