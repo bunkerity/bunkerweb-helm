@@ -433,6 +433,7 @@ bunkerweb:
 
   # Number of replicas (for Deployment & StatefulSet kind)
   # Minimum 2 for high availability and PodDisruptionBudget
+  # Not rendered when hpa.enabled is true and hpa.targetKind matches kind: the HPA owns it
   replicas: 1
 
   # Rollout strategy (DaemonSet kind only, ignored by Deployment & StatefulSet)
@@ -473,7 +474,7 @@ bunkerweb:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb
   repository: docker.io/bunkerity/bunkerweb
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Resource requests and limits
@@ -665,7 +666,7 @@ bunkerweb:
   ##
   pdb:
     # Enable creation of Pod Disruption Budget
-    # Make sure you have at least 2 replicas if enabled
+    # Created when replicas > 1, or when the HPA scales this workload and hpa.minReplicas > 1
     create: true
 
     # Minimum number/percentage of pods that must remain available
@@ -699,7 +700,7 @@ scheduler:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-scheduler
   repository: docker.io/bunkerity/bunkerweb-scheduler
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -768,6 +769,8 @@ scheduler:
       # Ban reasons whose banned IPs are dropped at the TLS ClientHello instead of getting the 403 page
       # (space-separated: crowdsec, bad_behavior, manual, ui, api). Empty disables it. BunkerWeb 1.6.16+
       bansTlsDropReasons: ""
+      # Seconds (1 to 3600, upstream default 60) a failed DNS lookup is remembered before it is sent again. BunkerWeb 1.6.19+
+      dnsFailureCacheTime: ""
 
     # =============================================================================
     # NGINX TIMEOUTS
@@ -848,7 +851,7 @@ scheduler:
     # ANTIBOT PROTECTION
     # =============================================================================
     antibot:
-      # Antibot challenge type: "no", "cookie", "javascript", "captcha", "recaptcha", "hcaptcha", "turnstile", "mcaptcha"
+      # Antibot challenge type: "no", "cookie", "javascript", "captcha", "recaptcha", "hcaptcha", "turnstile", "mcaptcha", "capjs", "altcha"
       useAntibot: ""
       # Challenge URI (must be unique and not used by your application)
       antibotUri: ""
@@ -868,6 +871,13 @@ scheduler:
       antibotIncludeUri: ""
       # Use classic reCAPTCHA instead of newer version
       antibotRecaptchaClassic: ""
+      # ALTCHA (self-hosted proof of work, useAntibot "altcha"): HTTPS origin of the widget and challenge endpoint, no path. BunkerWeb 1.6.19+
+      antibotAltchaFrontendUrl: ""
+      # ALTCHA verifier origin (HTTP or HTTPS); empty uses the frontend URL. BunkerWeb 1.6.19+
+      antibotAltchaBackendUrl: ""
+      # Public ALTCHA sitekey sent to the browser. BunkerWeb 1.6.19+
+      # ANTIBOT_ALTCHA_SECRET is not exposed: inject it from a Secret via scheduler.extraEnvs.
+      antibotAltchaSitekey: ""
       # Only perform reverse DNS antibot checks on public IP addresses ("yes" or "no")
       antibotRdnsGlobal: ""
       # Fixed URI to redirect clients to after solving the challenge (empty = original page)
@@ -1554,7 +1564,7 @@ controller:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-autoconf
   repository: docker.io/bunkerity/bunkerweb-autoconf
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -1657,7 +1667,7 @@ ui:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-ui
   repository: docker.io/bunkerity/bunkerweb-ui
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -1788,7 +1798,7 @@ api:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-api
   repository: docker.io/bunkerity/bunkerweb-api
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -1847,7 +1857,7 @@ mcp:
 
   # Container image configuration
   repository: docker.io/bunkerity/bunkerweb-mcp
-  tag: 0.1.0
+  tag: 0.8.0
   pullPolicy: IfNotPresent
 
   # Number of replicas
@@ -1886,6 +1896,19 @@ mcp:
     capabilities:
       drop:
         - ALL
+
+  # Extra environment variables for the MCP container, as Kubernetes EnvVar entries.
+  # An entry replaces a chart-set variable of the same name.
+  # Example: extraEnvs: [{"name": "MCP_READ_ONLY", "value": "true"}]
+  extraEnvs: []
+
+  # Extra volumes for the MCP pod, for example a copy of the BunkerWeb logs.
+  # Example: volumes: [{"name": "bw-logs", "persistentVolumeClaim": {"claimName": "bw-logs"}}]
+  volumes: []
+
+  # Extra mounts for the MCP container. Mount logs read-only and set BUNKERWEB_LOGS_PATH through extraEnvs to the mount path.
+  # Example: volumeMounts: [{"name": "bw-logs", "mountPath": "/var/log/bunkerweb", "readOnly": true}]
+  volumeMounts: []
 
   # ----- MCP SERVER CONFIGURATION -----
   config:
@@ -1926,7 +1949,7 @@ mcp:
     #   - admin-username: Basic auth username
     #   - admin-password: Basic auth password
     # Optional:
-    #   - websocket-token: WebSocket authentication token
+    #   - websocket-token: Bearer token for /mcp/, /rpc and /ws
     existingSecret: ""
 
     # BunkerWeb API Bearer Token (if not using existingSecret)
@@ -1937,8 +1960,26 @@ mcp:
     bunkerwebBasicUsername: ""
     bunkerwebBasicPassword: ""
 
-    # WebSocket authentication token (optional)
+    # Bearer token the MCP server checks on /mcp/, /rpc and /ws (bunkerweb-mcp 0.8.0 and later).
+    # Without a token the server refuses to start unless MCP_READ_ONLY=true or
+    # MCP_ALLOW_UNAUTHENTICATED=true is set through extraEnvs.
+    # Precedence: a BUNKERWEB_WEBSOCKET_TOKEN entry in extraEnvs, then this value, then the
+    # websocket-token key of existingSecret, then the generated Secret.
+    # With existingSecret also set, this value goes into its own Secret
+    # <fullname>-mcp-websocket-token-inline (never the generated one) and existingSecret still
+    # supplies the other credentials. Changing the value rolls the MCP pod (checksum annotation).
     websocketToken: ""
+
+    # Generate the token when no extraEnvs entry, websocketToken or existingSecret provides one.
+    # It lives in the Secret <fullname>-mcp-websocket-token (<release>-bunkerweb, or <release> when
+    # the release name contains "bunkerweb"), created on first install and kept on upgrade and uninstall.
+    # Read it with the kubectl command in the install notes (NOTES.txt), for example:
+    #   kubectl get secret <fullname>-mcp-websocket-token -o jsonpath='{.data.websocket-token}' | base64 -d
+    # `helm template`, --dry-run and Argo CD cannot see the stored Secret and would render a new
+    # token each time: for GitOps set this to false and use existingSecret.
+    # The pod cannot start without a token: with this off and no other source, set MCP_READ_ONLY=true
+    # or MCP_ALLOW_UNAUTHENTICATED=true through extraEnvs.
+    generateWebsocketToken: true
 
   # ----- SERVICE CONFIGURATION -----
   service:
@@ -1952,8 +1993,9 @@ mcp:
   # ----- INGRESS CONFIGURATION -----
   ingress:
     # Enable ingress for external access
-    # WARNING: The MCP server has no built-in authentication for the /mcp endpoint (used by Claude Code).
-    # You MUST secure access using BunkerWeb annotations (whitelist, auth) or network policies.
+    # WARNING: The MCP server checks the websocket token (Authorization: Bearer) on /mcp/, /rpc and /ws.
+    # /tools, /health, /ready and /metrics stay public. Still restrict access to trusted clients
+    # using BunkerWeb annotations (whitelist, auth) or network policies.
     enabled: false
     # IngressClass name to use
     # Empty: uses `ingressClass.name` when `ingressClass.enabled`
@@ -1983,8 +2025,9 @@ mcp:
   # Alternative to Ingress for Kubernetes Gateway API
   httpRoutes:
     # Enable HTTPRoute for external access
-    # WARNING: The MCP server has no built-in authentication for the /mcp endpoint (used by Claude Code).
-    # You MUST secure access using BunkerWeb annotations (whitelist, auth) or network policies.
+    # WARNING: The MCP server checks the websocket token (Authorization: Bearer) on /mcp/, /rpc and /ws.
+    # /tools, /health, /ready and /metrics stay public. Still restrict access to trusted clients
+    # using BunkerWeb annotations (whitelist, auth) or network policies.
     enabled: false
     # GatewayClass name to use
     gatewayClassName: ""

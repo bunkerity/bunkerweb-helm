@@ -248,6 +248,49 @@ worker instance API. Call with dict "root" . and optionally "name".
 {{- end -}}
 
 {{/*
+Resolve the MCP websocket token source (bunkerweb-mcp 0.8.0 refuses to start over HTTP without
+one). Precedence is: an mcp.extraEnvs BUNKERWEB_WEBSOCKET_TOKEN entry, mcp.secrets.websocketToken,
+mcp.secrets.existingSecret (key websocket-token), then the generated Secret while
+mcp.secrets.generateWebsocketToken is on. Prints extra, token, existing, generated or nothing.
+With extra the chart sets no token env (it would lose in bunkerweb.mergeEnv anyway). With token
+and existingSecret together the token comes from the <fullname>-mcp-websocket-token-inline Secret
+(mcp-websocket-token-secret.yaml), because the chart's mcp-secrets Secret is not imported next to
+an existingSecret; the existingSecret still supplies the other credentials. The generated token
+lives apart, in <fullname>-mcp-websocket-token, so an inline value never seeds it through lookup.
+*/}}
+{{- define "bunkerweb.mcpWebsocketTokenSource" -}}
+{{- $extra := false -}}
+{{- if kindIs "slice" .Values.mcp.extraEnvs -}}
+{{- range .Values.mcp.extraEnvs -}}
+{{- if and (kindIs "map" .) (eq (toString .name) "BUNKERWEB_WEBSOCKET_TOKEN") -}}
+{{- $extra = true -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $extra -}}
+extra
+{{- else if not (empty .Values.mcp.secrets.websocketToken) -}}
+token
+{{- else if .Values.mcp.secrets.existingSecret -}}
+existing
+{{- else if .Values.mcp.secrets.generateWebsocketToken -}}
+generated
+{{- end -}}
+{{- end -}}
+
+{{/*
+Name of the chart-managed MCP websocket token Secret: -inline for an inline token next to an
+existingSecret, else the generated one (the only one reused through lookup).
+*/}}
+{{- define "bunkerweb.mcpWebsocketTokenSecretName" -}}
+{{- if eq (include "bunkerweb.mcpWebsocketTokenSource" .) "generated" -}}
+{{ include "bunkerweb.fullname" . }}-mcp-websocket-token
+{{- else -}}
+{{ include "bunkerweb.fullname" . }}-mcp-websocket-token-inline
+{{- end -}}
+{{- end -}}
+
+{{/*
 Whether any API authentication method is configured.
 */}}
 {{- define "bunkerweb.apiAuthConfigured" -}}
@@ -441,6 +484,7 @@ Generate BunkerWeb feature environment variables
 {{- include "bunkerweb.envVar" (dict "name" "MAX_HEADERS" "value" (and .global.maxHeaders)) }}
 {{- include "bunkerweb.envVar" (dict "name" "WORKER_SHUTDOWN_TIMEOUT" "value" (and .global.workerShutdownTimeout)) }}
 {{- include "bunkerweb.envVar" (dict "name" "BANS_TLS_DROP_REASONS" "value" (and .global.bansTlsDropReasons)) }}
+{{- include "bunkerweb.envVar" (dict "name" "DNS_FAILURE_CACHE_TIME" "value" (and .global.dnsFailureCacheTime)) }}
 
 # =============================================================================
 # NGINX TIMEOUTS
@@ -494,6 +538,9 @@ Generate BunkerWeb feature environment variables
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_IGNORE_URI" "value" (and .antibot .antibot.antibotIgnoreUri)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_INCLUDE_URI" "value" (and .antibot .antibot.antibotIncludeUri)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_RECAPTCHA_CLASSIC" "value" (and .antibot .antibot.antibotRecaptchaClassic)) }}
+{{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_ALTCHA_FRONTEND_URL" "value" (and .antibot .antibot.antibotAltchaFrontendUrl)) }}
+{{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_ALTCHA_BACKEND_URL" "value" (and .antibot .antibot.antibotAltchaBackendUrl)) }}
+{{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_ALTCHA_SITEKEY" "value" (and .antibot .antibot.antibotAltchaSitekey)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_RDNS_GLOBAL" "value" (and .antibot .antibot.antibotRdnsGlobal)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_SUCCESS_URI" "value" (and .antibot .antibot.antibotSuccessUri)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_IGNORE_HEADER_NAME" "value" (and .antibot .antibot.antibotIgnoreHeaderName)) }}
@@ -853,5 +900,16 @@ Returns the configured syslog address if set, otherwise the UI sidecar service a
   {{- .Values.ui.logs.syslogAddress -}}
 {{- else -}}
   {{- printf "ui-%s.%s.svc.%s:514" (include "bunkerweb.fullname" .) (include "bunkerweb.namespace" .) .Values.settings.kubernetes.domainName -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+"true" when the chart's HPA scales this BunkerWeb workload, so the workload must not set spec.replicas (#150).
+*/}}
+{{- define "bunkerweb.hpaOwnsReplicas" -}}
+{{- $hpa := .Values.bunkerweb.hpa -}}
+{{- $kind := .Values.bunkerweb.kind | default "Deployment" -}}
+{{- if and $hpa.enabled (not $hpa.nameOverride) (ne $kind "DaemonSet") (eq ($hpa.targetKind | default "Deployment") $kind) -}}
+true
 {{- end -}}
 {{- end -}}

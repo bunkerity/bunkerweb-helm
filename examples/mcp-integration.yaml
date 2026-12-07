@@ -5,9 +5,11 @@
 # integration (Claude Code, etc.). Based on minimal.yaml with the MCP server
 # and the BunkerWeb API (required by MCP) enabled.
 #
-# SECURITY WARNING:
-# The MCP server has no built-in authentication for the /mcp endpoint.
-# You MUST secure access using one of these methods:
+# SECURITY:
+# The MCP server checks a token (Authorization: Bearer) on /mcp/, /rpc and /ws. The chart
+# generates it in the Secret <fullname>-mcp-websocket-token (mcp.secrets.websocketToken or
+# mcp.secrets.existingSecret set your own). /tools, /health, /ready and /metrics stay public,
+# so still restrict access with one of these methods:
 # - IP whitelisting via BunkerWeb annotations
 # - Network policies
 # - Not exposing externally (use kubectl port-forward)
@@ -21,7 +23,9 @@
 # Usage:
 #   1. Deploy: helm install bunkerweb bunkerweb/bunkerweb -f examples/mcp-integration.yaml
 #   2. Access MCP locally: kubectl port-forward svc/mcp-bunkerweb 8080:8080
-#   3. Configure Claude Code MCP settings with: http://localhost:8080/mcp
+#   3. Read the token: kubectl get secret bunkerweb-mcp-websocket-token -o jsonpath='{.data.websocket-token}' | base64 -d
+#   4. Configure Claude Code MCP settings with: http://localhost:8080/mcp/ and the header
+#      Authorization: Bearer <token>
 # =============================================================================
 
 settings:
@@ -57,7 +61,6 @@ api:
   pullPolicy: Always
 mcp:
   enabled: true
-  tag: v0.1.0
   config:
     requestTimeout: 30
     maxRetries: 3

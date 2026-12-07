@@ -8,7 +8,9 @@ metadata:
     {{- include "bunkerweb.labels" . | nindent 4 }}
 spec:
   serviceName: {{ include "bunkerweb.fullname" . }}-internal
+  {{- if not (include "bunkerweb.hpaOwnsReplicas" .) }}
   replicas: {{ .Values.bunkerweb.replicas | default 1 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "bunkerweb.selectorLabels" . | nindent 6 }}
