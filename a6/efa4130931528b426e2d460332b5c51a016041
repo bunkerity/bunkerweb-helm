@@ -1,0 +1,63 @@
+charts/bunkerweb/templates/bunkerweb-poddisruptionbudget.yaml
+  s_a9740b7a87a322::t_6e57c8c3711a5a 3-4
+  s_2041b1fd335ad7::t_1155a416f02e2e 2
+charts/bunkerweb/templates/_helpers.tpl
+  s_2381744a796f9d::t_d27891b9571b37 487
+  s_2381744a796f9d::t_b65e4668f34abe 541-543
+  s_2041b1fd335ad7::t_56b860273ebec9 905-915
+charts/bunkerweb/values.yaml
+  s_2381744a796f9d::t_b945e0c5891e1d 477,669,703,1567,1670,1801
+  s_2381744a796f9d::t_8634136283bd7d 874-880
+  s_2381744a796f9d::t_32f78e4a639715 772-773
+  s_2381744a796f9d::t_c9bf69dea1302f 854
+  s_2041b1fd335ad7::t_477b58b55b1c8c 436
+charts/bunkerweb/templates/bunkerweb-statefulset.yaml
+  s_a9740b7a87a322::t_6e57c8c3711a5a 13
+  s_2041b1fd335ad7::t_0476c5c782d599 11
+CHANGELOG.md
+  s_2381744a796f9d::t_dc0d4c934ae46d 22,24-29
+  s_2381744a796f9d::t_8e733c12892a7e 14,16-18
+  s_2041b1fd335ad7::t_5e3aa5f4553058 20
+AGENTS.md
+  s_2381744a796f9d::t_cc31ed7c253f3a 7,55,68
+docs/values.md
+  s_2381744a796f9d::t_d615ea817b373b 76,94,146,202,252-254,353,549,697
+charts/bunkerweb/templates/bunkerweb-deployment.yaml
+  s_a9740b7a87a322::t_6e57c8c3711a5a 12
+  s_2041b1fd335ad7::t_a3cf581c98bd0e 10
+charts/bunkerweb/Chart.yaml
+  s_2381744a796f9d::t_e2fb1238533052 18
+  s_2381744a796f9d::t_b945e0c5891e1d 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a6efa4130931528b426e2d460332b5c51a016041",
+  "prompts": {},
+  "sessions": {
+    "s_2041b1fd335ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3bf2ddb5-c647-4d46-9a82-1a33dd34f277",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_2381744a796f9d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a56742a0-4755-46df-88d4-a1f5049a2b47",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_a9740b7a87a322": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25124-7c23-72a2-91c6-c3f75ff7f1a1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    }
+  }
+}
