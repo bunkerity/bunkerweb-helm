@@ -433,6 +433,7 @@ bunkerweb:
 
   # Number of replicas (for Deployment & StatefulSet kind)
   # Minimum 2 for high availability and PodDisruptionBudget
+  # Not rendered when hpa.enabled is true and hpa.targetKind matches kind: the HPA owns it
   replicas: 1
 
   # Rollout strategy (DaemonSet kind only, ignored by Deployment & StatefulSet)
@@ -473,7 +474,7 @@ bunkerweb:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb
   repository: docker.io/bunkerity/bunkerweb
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Resource requests and limits
@@ -665,7 +666,7 @@ bunkerweb:
   ##
   pdb:
     # Enable creation of Pod Disruption Budget
-    # Make sure you have at least 2 replicas if enabled
+    # Created when replicas > 1, or when the HPA scales this workload and hpa.minReplicas > 1
     create: true
 
     # Minimum number/percentage of pods that must remain available
@@ -699,7 +700,7 @@ scheduler:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-scheduler
   repository: docker.io/bunkerity/bunkerweb-scheduler
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -768,6 +769,8 @@ scheduler:
       # Ban reasons whose banned IPs are dropped at the TLS ClientHello instead of getting the 403 page
       # (space-separated: crowdsec, bad_behavior, manual, ui, api). Empty disables it. BunkerWeb 1.6.16+
       bansTlsDropReasons: ""
+      # Seconds (1 to 3600, upstream default 60) a failed DNS lookup is remembered before it is sent again. BunkerWeb 1.6.19+
+      dnsFailureCacheTime: ""
 
     # =============================================================================
     # NGINX TIMEOUTS
@@ -848,7 +851,7 @@ scheduler:
     # ANTIBOT PROTECTION
     # =============================================================================
     antibot:
-      # Antibot challenge type: "no", "cookie", "javascript", "captcha", "recaptcha", "hcaptcha", "turnstile", "mcaptcha"
+      # Antibot challenge type: "no", "cookie", "javascript", "captcha", "recaptcha", "hcaptcha", "turnstile", "mcaptcha", "capjs", "altcha"
       useAntibot: ""
       # Challenge URI (must be unique and not used by your application)
       antibotUri: ""
@@ -868,6 +871,13 @@ scheduler:
       antibotIncludeUri: ""
       # Use classic reCAPTCHA instead of newer version
       antibotRecaptchaClassic: ""
+      # ALTCHA (self-hosted proof of work, useAntibot "altcha"): HTTPS origin of the widget and challenge endpoint, no path. BunkerWeb 1.6.19+
+      antibotAltchaFrontendUrl: ""
+      # ALTCHA verifier origin (HTTP or HTTPS); empty uses the frontend URL. BunkerWeb 1.6.19+
+      antibotAltchaBackendUrl: ""
+      # Public ALTCHA sitekey sent to the browser. BunkerWeb 1.6.19+
+      # ANTIBOT_ALTCHA_SECRET is not exposed: inject it from a Secret via scheduler.extraEnvs.
+      antibotAltchaSitekey: ""
       # Only perform reverse DNS antibot checks on public IP addresses ("yes" or "no")
       antibotRdnsGlobal: ""
       # Fixed URI to redirect clients to after solving the challenge (empty = original page)
@@ -1554,7 +1564,7 @@ controller:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-autoconf
   repository: docker.io/bunkerity/bunkerweb-autoconf
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -1657,7 +1667,7 @@ ui:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-ui
   repository: docker.io/bunkerity/bunkerweb-ui
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -1788,7 +1798,7 @@ api:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-api
   repository: docker.io/bunkerity/bunkerweb-api
-  tag: 1.6.18
+  tag: 1.6.19
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)

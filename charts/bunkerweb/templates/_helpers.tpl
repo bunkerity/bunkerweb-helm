@@ -484,6 +484,7 @@ Generate BunkerWeb feature environment variables
 {{- include "bunkerweb.envVar" (dict "name" "MAX_HEADERS" "value" (and .global.maxHeaders)) }}
 {{- include "bunkerweb.envVar" (dict "name" "WORKER_SHUTDOWN_TIMEOUT" "value" (and .global.workerShutdownTimeout)) }}
 {{- include "bunkerweb.envVar" (dict "name" "BANS_TLS_DROP_REASONS" "value" (and .global.bansTlsDropReasons)) }}
+{{- include "bunkerweb.envVar" (dict "name" "DNS_FAILURE_CACHE_TIME" "value" (and .global.dnsFailureCacheTime)) }}
 
 # =============================================================================
 # NGINX TIMEOUTS
@@ -537,6 +538,9 @@ Generate BunkerWeb feature environment variables
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_IGNORE_URI" "value" (and .antibot .antibot.antibotIgnoreUri)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_INCLUDE_URI" "value" (and .antibot .antibot.antibotIncludeUri)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_RECAPTCHA_CLASSIC" "value" (and .antibot .antibot.antibotRecaptchaClassic)) }}
+{{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_ALTCHA_FRONTEND_URL" "value" (and .antibot .antibot.antibotAltchaFrontendUrl)) }}
+{{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_ALTCHA_BACKEND_URL" "value" (and .antibot .antibot.antibotAltchaBackendUrl)) }}
+{{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_ALTCHA_SITEKEY" "value" (and .antibot .antibot.antibotAltchaSitekey)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_RDNS_GLOBAL" "value" (and .antibot .antibot.antibotRdnsGlobal)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_SUCCESS_URI" "value" (and .antibot .antibot.antibotSuccessUri)) }}
 {{- include "bunkerweb.envVar" (dict "name" "ANTIBOT_IGNORE_HEADER_NAME" "value" (and .antibot .antibot.antibotIgnoreHeaderName)) }}
@@ -896,5 +900,16 @@ Returns the configured syslog address if set, otherwise the UI sidecar service a
   {{- .Values.ui.logs.syslogAddress -}}
 {{- else -}}
   {{- printf "ui-%s.%s.svc.%s:514" (include "bunkerweb.fullname" .) (include "bunkerweb.namespace" .) .Values.settings.kubernetes.domainName -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+"true" when the chart's HPA scales this BunkerWeb workload, so the workload must not set spec.replicas (#150).
+*/}}
+{{- define "bunkerweb.hpaOwnsReplicas" -}}
+{{- $hpa := .Values.bunkerweb.hpa -}}
+{{- $kind := .Values.bunkerweb.kind | default "Deployment" -}}
+{{- if and $hpa.enabled (not $hpa.nameOverride) (ne $kind "DaemonSet") (eq ($hpa.targetKind | default "Deployment") $kind) -}}
+true
 {{- end -}}
 {{- end -}}

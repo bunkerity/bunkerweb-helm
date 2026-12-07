@@ -7,7 +7,9 @@ metadata:
   labels:
     {{- include "bunkerweb.labels" . | nindent 4 }}
 spec:
+  {{- if not (include "bunkerweb.hpaOwnsReplicas" .) }}
   replicas: {{ .Values.bunkerweb.replicas | default 1 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "bunkerweb.selectorLabels" . | nindent 6 }}

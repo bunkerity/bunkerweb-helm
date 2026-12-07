@@ -1,4 +1,7 @@
 {{- $replicas := int .Values.bunkerweb.replicas }}
+{{- if include "bunkerweb.hpaOwnsReplicas" . }}
+{{- $replicas = int (.Values.bunkerweb.hpa.minReplicas | default 2) }}
+{{- end }}
 {{- if and .Values.bunkerweb.enabled .Values.bunkerweb.pdb.create (gt $replicas 1) }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
