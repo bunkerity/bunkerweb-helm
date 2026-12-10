@@ -7,3 +7,7 @@ github:
       trustedGithubActions:
         - azure/setup-helm
         - softprops/action-gh-release
+    # Only `v*` tags are used (prod.yml triggers on them); ruleset "v*" protects them.
+    tagMustBeProtected:
+      namePatterns:
+        - "v*"
