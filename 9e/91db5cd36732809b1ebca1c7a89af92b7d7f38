@@ -1,0 +1,29 @@
+.github/plumber/README.md
+  s_c6ed114bae0de2::t_82689a9db84cb2 62,64-82
+.github/plumber/plumber.yaml
+  s_3861a7a2031017::t_098a122e382821 10-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9e91db5cd36732809b1ebca1c7a89af92b7d7f38",
+  "prompts": {},
+  "sessions": {
+    "s_3861a7a2031017": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc3adf12-549d-451b-9103-a3d3c23b6a77",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_c6ed114bae0de2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6cd00b4e-20ba-4b4f-b1b1-29ddd0f45bcd",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    }
+  }
+}
