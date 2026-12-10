@@ -273,6 +273,26 @@ settings:
     # Example: "ui.example.com *.internal.example.com"
     allowedHosts: ""
 
+    # Login throttle: after loginMaxAttempts failed logins within loginWindowMinutes, the client
+    # IP or the username is locked for loginLockoutMinutes. Empty strings render no variable,
+    # so the upstream defaults apply.
+
+    # "no" or false turns the throttle off, any other value keeps it on (upstream default: on).
+    # "yes" or true renders "yes". BunkerWeb 1.6.18+
+    loginThrottle: ""
+    # Failed logins before the lock (integer of 1 or more, upstream default 5). BunkerWeb 1.6.18+
+    loginMaxAttempts: ""
+    # Minutes in which failed logins are counted (upstream default 15). BunkerWeb 1.6.18+
+    loginWindowMinutes: ""
+    # Minutes a locked IP or username stays locked (upstream default 15). BunkerWeb 1.6.18+
+    loginLockoutMinutes: ""
+    # Forwarding hops the UI trusts to read the client IP (PROXY_NUMBERS, upstream default 1,
+    # right when only BunkerWeb forwards to the UI). The throttle locks that IP, so a wrong
+    # count locks the proxy instead of the client. Set 0 when users reach the UI directly (for
+    # example kubectl port-forward), or more when extra trusted proxies sit in front.
+    # BunkerWeb 1.6.18+
+    proxyNumbers: ""
+
   api:
     # Authentication settings
     # https://docs.bunkerweb.io/latest/api/#authentication
@@ -298,7 +318,22 @@ settings:
       apiPassword: ""
     # OR/AND ConfigMap name that includes ACL based JSON File
     # https://docs.bunkerweb.io/latest/api/#permissions-acl
+    # The key named by apiAclBootstrapKey is mounted as the regular file
+    # /var/lib/bunkerweb/api_acl_bootstrap.json and API_ACL_BOOTSTRAP_FILE points to it.
+    # This setting alone does not make the API start: the chart cannot read the ConfigMap, and
+    # the API exits ("No authentication configured") unless a Biscuit key pair is loaded, an
+    # API token is set or an admin user exists. So the file must define an admin user
+    # ("admin": true), or useBearerToken / useUserPass must also be set.
+    # Example ConfigMap data. Anyone with ConfigMap read access can read it, so give a bcrypt
+    # "password_hash" (cost 10 or more, 12 recommended), never a plaintext "password". Generate
+    # it outside Git: htpasswd -bnBC 12 "" '<password>' | tr -d ':\n'
+    #   data:
+    #     api_acl_bootstrap.json: |
+    #       {"users": {"admin": {"admin": true, "password_hash": "<bcrypt hash, cost >= 10>"}}}
+    # The key is mounted with subPath: after editing the ConfigMap, restart the API pod.
     apiAclBootstrapFile: ""
+    # Key of that ConfigMap that holds the ACL JSON
+    apiAclBootstrapKey: "api_acl_bootstrap.json"
 
     # API Configuration
     # https://docs.bunkerweb.io/latest/api/#configuration
@@ -474,7 +509,7 @@ bunkerweb:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb
   repository: docker.io/bunkerity/bunkerweb
-  tag: 1.6.19
+  tag: 1.6.20
   pullPolicy: IfNotPresent
 
   # Resource requests and limits
@@ -700,7 +735,7 @@ scheduler:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-scheduler
   repository: docker.io/bunkerity/bunkerweb-scheduler
-  tag: 1.6.19
+  tag: 1.6.20
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -1564,7 +1599,7 @@ controller:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-autoconf
   repository: docker.io/bunkerity/bunkerweb-autoconf
-  tag: 1.6.19
+  tag: 1.6.20
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -1667,7 +1702,7 @@ ui:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-ui
   repository: docker.io/bunkerity/bunkerweb-ui
-  tag: 1.6.19
+  tag: 1.6.20
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)
@@ -1711,7 +1746,7 @@ ui:
     enabled: false
 
     # Syslog address for log forwarding
-    # Automatically set to Sidecar service if empty
+    # Automatically set to Sidecar service if empty (the UI container itself uses 127.0.0.1:514, its own sidecar)
     # Format: HOST:PORT "syslog-server:514" do not append Protocol, it's set to UDP by default and port 514.
     syslogAddress: ""
 
@@ -1798,7 +1833,7 @@ api:
   # Container image configuration
   # Also available at ghcr.io/bunkerity/bunkerweb-api
   repository: docker.io/bunkerity/bunkerweb-api
-  tag: 1.6.19
+  tag: 1.6.20
   pullPolicy: IfNotPresent
 
   # Image pull secrets (overrides global setting)

@@ -1,6 +1,6 @@
 {{- if include "bunkerweb.apiEnabled" . -}}
 {{- if ne (include "bunkerweb.apiAuthConfigured" .) "true" }}
-{{- fail "The external API is enabled (api.enabled=true, or mcp.enabled uses the internal API) but no authentication is configured. The BunkerWeb API refuses to start without auth and will CrashLoopBackOff. Set one of: settings.api.useBearerToken.token (or .fromExistingSecret), settings.api.useUserPass.apiUsername+apiPassword (or .fromExistingSecret), or settings.api.apiAclBootstrapFile. Otherwise set api.enabled=false." }}
+{{- fail "The external API is enabled (api.enabled=true, or mcp.enabled uses the internal API) but no authentication is configured. The BunkerWeb API refuses to start without auth and will CrashLoopBackOff. Set one of: settings.api.useBearerToken.token (or .fromExistingSecret), settings.api.useUserPass.apiUsername+apiPassword (or .fromExistingSecret), or settings.api.apiAclBootstrapFile, whose file must define an admin user (\"admin\": true) because the chart cannot read the ConfigMap and the API exits at start without an admin user, a Biscuit key pair or a token (set a token or user/pass as well when unsure). Otherwise set api.enabled=false." }}
 {{- end }}
 apiVersion: apps/v1
 kind: Deployment
@@ -48,6 +48,8 @@ spec:
           volumeMounts:
           - name: api-acl-bootstrap
             mountPath: /var/lib/bunkerweb/api_acl_bootstrap.json
+            subPath: {{ .Values.settings.api.apiAclBootstrapKey | default "api_acl_bootstrap.json" | quote }}
+            readOnly: true
           {{- end }}
       {{- if .Values.settings.api.apiAclBootstrapFile }}
       volumes:
@@ -97,7 +99,7 @@ spec:
 {{- end }}
   {{- if not (empty .Values.settings.api.apiAclBootstrapFile) }}
 - name: API_ACL_BOOTSTRAP_FILE
-  value: "{{ .Values.settings.api.apiAclBootstrapFile }}"
+  value: "/var/lib/bunkerweb/api_acl_bootstrap.json"
   {{- end }}
 - name: API_WHITELIST_ENABLED
   value: "{{ .Values.settings.api.whitelist.enabled }}"

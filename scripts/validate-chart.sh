@@ -763,6 +763,77 @@ test_bunkerweb_specific() {
         return 1
     fi
 
+    log_info "  Testing API ACL bootstrap ConfigMap is mounted as a file"
+    if render --set api.enabled=true --set settings.api.apiAclBootstrapFile=acl-cm \
+        --set settings.api.apiAclBootstrapKey=custom.json --dry-run; then
+        local acl_doc
+        acl_doc=$(source_block api-deployment.yaml)
+        if contains "$acl_doc" 'subPath: "custom.json"' \
+            && contains "$acl_doc" "name: \"acl-cm\"" \
+            && assert_env_entry api-deployment.yaml bunkerweb-api API_ACL_BOOTSTRAP_FILE /var/lib/bunkerweb/api_acl_bootstrap.json; then
+            log_success "    ✓ ACL ConfigMap key is a file and API_ACL_BOOTSTRAP_FILE points to it"
+        else
+            log_error "    ✗ ACL bootstrap is not mounted with subPath, or API_ACL_BOOTSTRAP_FILE is not the file path"
+            return 1
+        fi
+    else
+        log_error "    ✗ Failed to render API with an ACL bootstrap ConfigMap"
+        return 1
+    fi
+
+    log_info "  Testing UI login throttle settings render as env vars and extraEnvs win"
+    if render --set ui.enabled=true \
+        && [[ -z $(container_env ui-deployment.yaml bunkerweb-ui | grep -E 'LOGIN_|PROXY_NUMBERS' || true) ]] \
+        && render --set ui.enabled=true --set settings.ui.loginThrottle=no --set settings.ui.loginMaxAttempts=3 \
+            --set settings.ui.loginWindowMinutes=10 --set settings.ui.loginLockoutMinutes=30 --set settings.ui.proxyNumbers=0 \
+            --set 'ui.extraEnvs[0].name=LOGIN_MAX_ATTEMPTS' --set-string 'ui.extraEnvs[0].value=7' \
+        && assert_env_entry ui-deployment.yaml bunkerweb-ui LOGIN_THROTTLE no \
+        && assert_env_entry ui-deployment.yaml bunkerweb-ui LOGIN_MAX_ATTEMPTS 7 \
+        && assert_env_entry ui-deployment.yaml bunkerweb-ui LOGIN_WINDOW_MINUTES 10 \
+        && assert_env_entry ui-deployment.yaml bunkerweb-ui LOGIN_LOCKOUT_MINUTES 30 \
+        && assert_env_entry ui-deployment.yaml bunkerweb-ui PROXY_NUMBERS 0; then
+        log_success "    ✓ UI throttle keys render nothing by default, render when set (PROXY_NUMBERS 0 included), and extraEnvs win"
+    else
+        log_error "    ✗ UI login throttle env vars are missing, rendered by default, duplicated, or not overridden by extraEnvs"
+        return 1
+    fi
+
+    log_info "  Testing UI loginThrottle booleans (unquoted YAML no/false/true) render yes/no"
+    local throttle_file="$TEMP_DIR/throttle.yaml" throttle_value throttle_want
+    for throttle_value in "no:no" "false:no" "true:yes" "yes:yes" "\"NO\":NO"; do
+        throttle_want=${throttle_value#*:}
+        printf 'settings:\n  ui:\n    loginThrottle: %s\n' "${throttle_value%%:*}" > "$throttle_file"
+        if ! render --set ui.enabled=true -f "$throttle_file" \
+            || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOGIN_THROTTLE "$throttle_want"; then
+            log_error "    ✗ loginThrottle: ${throttle_value%%:*} (unquoted) must render LOGIN_THROTTLE \"$throttle_want\""
+            return 1
+        fi
+    done
+    log_success "    ✓ loginThrottle no/false render \"no\", true renders \"yes\", strings pass through"
+
+    # null is what `helm upgrade --reuse-values` from chart 1.5.0 leaves (the key is absent), and the UI exits
+    # at start on int(""), so a nil or empty proxyNumbers must render no PROXY_NUMBERS at all.
+    log_info "  Testing UI proxyNumbers: null or empty renders nothing, 0 renders \"0\""
+    local proxy_file="$TEMP_DIR/proxy.yaml" proxy_value proxy_want
+    for proxy_value in "null:" "\"\":" "0:0" "2:2" "\"1\":1"; do
+        proxy_want=${proxy_value#*:}
+        printf 'settings:\n  ui:\n    proxyNumbers: %s\n' "${proxy_value%%:*}" > "$proxy_file"
+        if ! render --set ui.enabled=true -f "$proxy_file"; then
+            log_error "    ✗ proxyNumbers: ${proxy_value%%:*} failed to render"
+            return 1
+        fi
+        if [[ -z $proxy_want ]]; then
+            if container_env ui-deployment.yaml bunkerweb-ui | grep -q 'PROXY_NUMBERS'; then
+                log_error "    ✗ proxyNumbers: ${proxy_value%%:*} must render no PROXY_NUMBERS env var"
+                return 1
+            fi
+        elif ! assert_env_entry ui-deployment.yaml bunkerweb-ui PROXY_NUMBERS "$proxy_want"; then
+            log_error "    ✗ proxyNumbers: ${proxy_value%%:*} must render PROXY_NUMBERS \"$proxy_want\""
+            return 1
+        fi
+    done
+    log_success "    ✓ proxyNumbers null/empty render no env var, 0 renders \"0\""
+
     log_info "  Testing MCP auto-enables API (must require a token)"
     assert_render_fails \
         "MCP enabled without a token should have failed to render" \
@@ -1039,7 +1110,12 @@ test_bunkerweb_specific() {
                 else
                     log_info "    Checking $container logging env"
                     assert_env_value "$env" LOG_TYPES "stderr syslog" || return 1
-                    assert_env_value "$env" LOG_SYSLOG_ADDRESS "$address" || return 1
+                    # The UI shares its pod with the syslog-ng sidecar and logs over loopback (BW-2324)
+                    if [[ "$component" == ui && "$logging_mode" == default ]]; then
+                        assert_env_value "$env" LOG_SYSLOG_ADDRESS "127.0.0.1:514" || return 1
+                    else
+                        assert_env_value "$env" LOG_SYSLOG_ADDRESS "$address" || return 1
+                    fi
                     if [[ "$component" == bunkerweb || "$component" == scheduler ]]; then
                         assert_env_value "$env" ACCESS_LOG_1 "syslog:server=$address,tag=bunkerweb_access" || return 1
                         assert_env_value "$env" ERROR_LOG_1 "syslog:server=$address,tag=bunkerweb" || return 1
@@ -1049,6 +1125,33 @@ test_bunkerweb_specific() {
             log_success "    ✓ $kind logging: $logging_mode env values and unique names"
         done
     done
+    log_info "  Testing UI container logs to its own syslog sidecar over loopback (BW-2324)"
+    local fqdn="ui-test-bunkerweb.default.svc.cluster.local:514"
+    if ! render --set ui.enabled=true --set ui.logs.enabled=true --set controller.enabled=true \
+        || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOG_SYSLOG_ADDRESS 127.0.0.1:514 \
+        || ! assert_env_entry scheduler-deployment.yaml bunkerweb-scheduler LOG_SYSLOG_ADDRESS "$fqdn" \
+        || ! assert_env_entry controller-deployment.yaml bunkerweb-controller LOG_SYSLOG_ADDRESS "$fqdn"; then
+        log_error "    ✗ UI must log to 127.0.0.1:514 while scheduler and controller keep the Service address"
+        return 1
+    fi
+    if ! render --set ui.enabled=true --set ui.logs.enabled=true --set controller.enabled=true \
+        --set api.enabled=true --set ui.logs.syslogAddress=collector:514 \
+        || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOG_SYSLOG_ADDRESS collector:514 \
+        || ! assert_env_entry scheduler-deployment.yaml bunkerweb-scheduler LOG_SYSLOG_ADDRESS collector:514 \
+        || ! assert_env_entry controller-deployment.yaml bunkerweb-controller LOG_SYSLOG_ADDRESS collector:514 \
+        || ! assert_env_entry api-deployment.yaml bunkerweb-api LOG_SYSLOG_ADDRESS collector:514; then
+        log_error "    ✗ an explicit ui.logs.syslogAddress must win for every component"
+        return 1
+    fi
+    if ! render --set ui.enabled=true --set ui.logs.enabled=true \
+        --set 'ui.extraEnvs[0].name=LOG_SYSLOG_ADDRESS' --set-string 'ui.extraEnvs[0].value=10.0.0.9:514' \
+        || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOG_SYSLOG_ADDRESS 10.0.0.9:514 \
+        || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOG_TYPES "stderr syslog"; then
+        log_error "    ✗ ui.extraEnvs LOG_SYSLOG_ADDRESS must win on the UI, with one entry"
+        return 1
+    fi
+    log_success "    ✓ UI uses 127.0.0.1:514, an explicit address wins everywhere, extraEnvs win on the UI"
+
     log_info "  Testing scheduler extraEnvs override NGINX log destinations"
     if ! render --set ui.logs.enabled=true --set scheduler.enabled=true \
         --set-json 'scheduler.extraEnvs=[{"name":"ACCESS_LOG_1","value":"/dev/stdout"},{"name":"ERROR_LOG_1","value":"stderr"}]'; then

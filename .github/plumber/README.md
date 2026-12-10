@@ -59,8 +59,24 @@ PBOM, the CycloneDX SBOM and the raw SARIF (`upload-artifacts: true`). The
 SARIF is redundant with Code Scanning; the PBOM and SBOM are kept as per-run
 evidence of what the pipeline consumed.
 
-## Branch protection
+## Branch and tag protection
 
-ISSUE-501 (`branch "dev" must be protected`) is a repository setting, not a
-file in this repo: `main` is protected, `dev` is not. Until a ruleset covers
-`dev`, that Critical finding caps the score at 30/100 and the gate fails.
+Both are repository settings, not files in this repo. Rulesets in place:
+
+| Ruleset | Target | Rules |
+|---|---|---|
+| `main` | `refs/heads/main` | creation, update, non_fast_forward |
+| `dev` | `refs/heads/dev` | creation, update, non_fast_forward |
+| `v*` | `refs/tags/v*` | creation, update, deletion, non_fast_forward |
+
+ISSUE-501 (`branch "dev" must be protected`) is a Critical finding that caps
+the score at 30/100 and fails the gate, so the `dev` ruleset must stay.
+
+ISSUE-510 (Critical, since Plumber 0.7.24) wants tags covered by an active
+ruleset. By default it checks the all-tags pattern `~ALL`, which the `v*`
+ruleset does not match, and drops the score to 80/100 (still grade B). This
+repository only creates `v*` tags (`prod.yml` triggers on them), so
+`plumber.yaml` sets `tagMustBeProtected.namePatterns: ["v*"]`. Plumber 0.7.23
+does not know that key and only prints a validation warning, so the policy is
+safe to merge before or after a Plumber bump. Add a `~ALL` tag ruleset instead
+(as `bunkerweb-mcp` did) to drop the override.
