@@ -11,8 +11,12 @@ or `[CI]`.
 > initial-development note because those `0.0.x` numbers were reused across the `1.6.0-rc`
 > rollbacks.
 
-## Unreleased
+## v1.6.0 - 2026/12/10
 
+App version: `1.6.20`.
+
+- [DEPS] upgrade to BunkerWeb 1.6.20. No setting changes. The scheduler runs a version-only database migration on first start, and a 1.6.19 scheduler then refuses the database: back up the database before upgrading, and restore that backup if you roll back to chart 1.5.0.
+- [SECURITY] upstream: NGINX 1.30.9 (CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135 and CVE-2026-141138) and Alpine `sqlite-libs` 3.54.1-r0 (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379 and seven lower-severity SQLite CVEs).
 - [BUGFIX] `settings.api.apiAclBootstrapFile` now works: the ConfigMap key is mounted as the file `/var/lib/bunkerweb/api_acl_bootstrap.json` and `API_ACL_BOOTSTRAP_FILE` points to it. Before, the path was a directory and the variable held the ConfigMap name, so the API created none of your ACL users: re-check them after upgrading. Another key name goes in the new `settings.api.apiAclBootstrapKey`; edits reach the API after a pod restart (`subPath`). If you worked around the old mount with an `api.extraEnvs` entry `API_ACL_BOOTSTRAP_FILE=/var/lib/bunkerweb/api_acl_bootstrap.json/<key>`, remove it and set `apiAclBootstrapKey` to `<key>` before upgrading: it still wins but now points inside a file, so the API skips ACL bootstrap. Remove any post-renderer or Kustomize mount at that path.
 - [DOCS] An `apiAclBootstrapFile` without a token or user/pass needs an `"admin": true` user in the file, or the API exits at start and the pod crash-loops; the chart cannot read the ConfigMap, so the install guard accepts the setting alone. The guard message, install notes and `values.yaml` now say so, with a bcrypt `password_hash` example.
 - [FEATURE] New `settings.ui` keys, empty by default (nothing rendered): `loginThrottle` (`yes`/`no` or a boolean), `loginMaxAttempts`, `loginWindowMinutes`, `loginLockoutMinutes` and `proxyNumbers` (the 1.6.18 UI login lock). Set `proxyNumbers` to `0` when users reach the UI directly (`kubectl port-forward`), or higher behind more trusted proxies, or the lock hits the proxy IP. `ui.extraEnvs` still wins.
