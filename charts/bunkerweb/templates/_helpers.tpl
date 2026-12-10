@@ -291,7 +291,8 @@ existingSecret, else the generated one (the only one reused through lookup).
 {{- end -}}
 
 {{/*
-Whether any API authentication method is configured.
+Whether any API authentication method is configured. An ACL bootstrap file counts, but the
+chart cannot read the ConfigMap: the file must define an admin user or a token must also be set.
 */}}
 {{- define "bunkerweb.apiAuthConfigured" -}}
 {{- $s := .Values.settings.api -}}

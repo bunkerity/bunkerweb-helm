@@ -300,9 +300,16 @@ settings:
     # https://docs.bunkerweb.io/latest/api/#permissions-acl
     # The key named by apiAclBootstrapKey is mounted as the regular file
     # /var/lib/bunkerweb/api_acl_bootstrap.json and API_ACL_BOOTSTRAP_FILE points to it.
-    # Unless a Biscuit key pair is loaded, an API token is set or an admin user already
-    # exists in the database, the file must list an admin user ("admin": true), or the API
-    # exits at start.
+    # This setting alone does not make the API start: the chart cannot read the ConfigMap, and
+    # the API exits ("No authentication configured") unless a Biscuit key pair is loaded, an
+    # API token is set or an admin user exists. So the file must define an admin user
+    # ("admin": true), or useBearerToken / useUserPass must also be set.
+    # Example ConfigMap data. Anyone with ConfigMap read access can read it, so give a bcrypt
+    # "password_hash" (cost 10 or more, 12 recommended), never a plaintext "password". Generate
+    # it outside Git: htpasswd -bnBC 12 "" '<password>' | tr -d ':\n'
+    #   data:
+    #     api_acl_bootstrap.json: |
+    #       {"users": {"admin": {"admin": true, "password_hash": "<bcrypt hash, cost >= 10>"}}}
     # The key is mounted with subPath: after editing the ConfigMap, restart the API pod.
     apiAclBootstrapFile: ""
     # Key of that ConfigMap that holds the ACL JSON

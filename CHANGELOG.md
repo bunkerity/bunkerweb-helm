@@ -13,7 +13,8 @@ or `[CI]`.
 
 ## Unreleased
 
-- [BUGFIX] `settings.api.apiAclBootstrapFile` (a ConfigMap name) now works: the ConfigMap key is mounted as the file `/var/lib/bunkerweb/api_acl_bootstrap.json` and `API_ACL_BOOTSTRAP_FILE` points to it. Before, the ConfigMap was mounted as a directory at that path and the variable held the ConfigMap name, so the API found no file and created none of your ACL users. A ConfigMap key other than `api_acl_bootstrap.json` goes in the new `settings.api.apiAclBootstrapKey`. Unless a Biscuit key pair is loaded, an API token is set or an admin user already exists in the database, the file must list an `"admin": true` user, or the API exits at start. The key is mounted with `subPath`, so ConfigMap edits reach the API only after its pod restarts.
+- [BUGFIX] `settings.api.apiAclBootstrapFile` now works: the ConfigMap key is mounted as the file `/var/lib/bunkerweb/api_acl_bootstrap.json` and `API_ACL_BOOTSTRAP_FILE` points to it. Before, the path was a directory and the variable held the ConfigMap name, so the API created none of your ACL users: re-check them after upgrading. Another key name goes in the new `settings.api.apiAclBootstrapKey`; edits reach the API after a pod restart (`subPath`). If you worked around the old mount with an `api.extraEnvs` entry `API_ACL_BOOTSTRAP_FILE=/var/lib/bunkerweb/api_acl_bootstrap.json/<key>`, remove it and set `apiAclBootstrapKey` to `<key>` before upgrading: it still wins but now points inside a file, so the API skips ACL bootstrap. Remove any post-renderer or Kustomize mount at that path.
+- [DOCS] An `apiAclBootstrapFile` without a token or user/pass needs an `"admin": true` user in the file, or the API exits at start and the pod crash-loops; the chart cannot read the ConfigMap, so the install guard accepts the setting alone. The guard message, install notes and `values.yaml` now say so, with a bcrypt `password_hash` example.
 
 ## v1.5.0 - 2026/12/07
 
