@@ -763,6 +763,24 @@ test_bunkerweb_specific() {
         return 1
     fi
 
+    log_info "  Testing API ACL bootstrap ConfigMap is mounted as a file"
+    if render --set api.enabled=true --set settings.api.apiAclBootstrapFile=acl-cm \
+        --set settings.api.apiAclBootstrapKey=custom.json --dry-run; then
+        local acl_doc
+        acl_doc=$(source_block api-deployment.yaml)
+        if contains "$acl_doc" 'subPath: "custom.json"' \
+            && contains "$acl_doc" "name: \"acl-cm\"" \
+            && assert_env_entry api-deployment.yaml bunkerweb-api API_ACL_BOOTSTRAP_FILE /var/lib/bunkerweb/api_acl_bootstrap.json; then
+            log_success "    ✓ ACL ConfigMap key is a file and API_ACL_BOOTSTRAP_FILE points to it"
+        else
+            log_error "    ✗ ACL bootstrap is not mounted with subPath, or API_ACL_BOOTSTRAP_FILE is not the file path"
+            return 1
+        fi
+    else
+        log_error "    ✗ Failed to render API with an ACL bootstrap ConfigMap"
+        return 1
+    fi
+
     log_info "  Testing MCP auto-enables API (must require a token)"
     assert_render_fails \
         "MCP enabled without a token should have failed to render" \

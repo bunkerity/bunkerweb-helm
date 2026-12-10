@@ -298,7 +298,15 @@ settings:
       apiPassword: ""
     # OR/AND ConfigMap name that includes ACL based JSON File
     # https://docs.bunkerweb.io/latest/api/#permissions-acl
+    # The key named by apiAclBootstrapKey is mounted as the regular file
+    # /var/lib/bunkerweb/api_acl_bootstrap.json and API_ACL_BOOTSTRAP_FILE points to it.
+    # Unless a Biscuit key pair is loaded, an API token is set or an admin user already
+    # exists in the database, the file must list an admin user ("admin": true), or the API
+    # exits at start.
+    # The key is mounted with subPath: after editing the ConfigMap, restart the API pod.
     apiAclBootstrapFile: ""
+    # Key of that ConfigMap that holds the ACL JSON
+    apiAclBootstrapKey: "api_acl_bootstrap.json"
 
     # API Configuration
     # https://docs.bunkerweb.io/latest/api/#configuration
