@@ -1110,7 +1110,12 @@ test_bunkerweb_specific() {
                 else
                     log_info "    Checking $container logging env"
                     assert_env_value "$env" LOG_TYPES "stderr syslog" || return 1
-                    assert_env_value "$env" LOG_SYSLOG_ADDRESS "$address" || return 1
+                    # The UI shares its pod with the syslog-ng sidecar and logs over loopback (BW-2324)
+                    if [[ "$component" == ui && "$logging_mode" == default ]]; then
+                        assert_env_value "$env" LOG_SYSLOG_ADDRESS "127.0.0.1:514" || return 1
+                    else
+                        assert_env_value "$env" LOG_SYSLOG_ADDRESS "$address" || return 1
+                    fi
                     if [[ "$component" == bunkerweb || "$component" == scheduler ]]; then
                         assert_env_value "$env" ACCESS_LOG_1 "syslog:server=$address,tag=bunkerweb_access" || return 1
                         assert_env_value "$env" ERROR_LOG_1 "syslog:server=$address,tag=bunkerweb" || return 1
@@ -1120,6 +1125,33 @@ test_bunkerweb_specific() {
             log_success "    ✓ $kind logging: $logging_mode env values and unique names"
         done
     done
+    log_info "  Testing UI container logs to its own syslog sidecar over loopback (BW-2324)"
+    local fqdn="ui-test-bunkerweb.default.svc.cluster.local:514"
+    if ! render --set ui.enabled=true --set ui.logs.enabled=true --set controller.enabled=true \
+        || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOG_SYSLOG_ADDRESS 127.0.0.1:514 \
+        || ! assert_env_entry scheduler-deployment.yaml bunkerweb-scheduler LOG_SYSLOG_ADDRESS "$fqdn" \
+        || ! assert_env_entry controller-deployment.yaml bunkerweb-controller LOG_SYSLOG_ADDRESS "$fqdn"; then
+        log_error "    ✗ UI must log to 127.0.0.1:514 while scheduler and controller keep the Service address"
+        return 1
+    fi
+    if ! render --set ui.enabled=true --set ui.logs.enabled=true --set controller.enabled=true \
+        --set api.enabled=true --set ui.logs.syslogAddress=collector:514 \
+        || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOG_SYSLOG_ADDRESS collector:514 \
+        || ! assert_env_entry scheduler-deployment.yaml bunkerweb-scheduler LOG_SYSLOG_ADDRESS collector:514 \
+        || ! assert_env_entry controller-deployment.yaml bunkerweb-controller LOG_SYSLOG_ADDRESS collector:514 \
+        || ! assert_env_entry api-deployment.yaml bunkerweb-api LOG_SYSLOG_ADDRESS collector:514; then
+        log_error "    ✗ an explicit ui.logs.syslogAddress must win for every component"
+        return 1
+    fi
+    if ! render --set ui.enabled=true --set ui.logs.enabled=true \
+        --set 'ui.extraEnvs[0].name=LOG_SYSLOG_ADDRESS' --set-string 'ui.extraEnvs[0].value=10.0.0.9:514' \
+        || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOG_SYSLOG_ADDRESS 10.0.0.9:514 \
+        || ! assert_env_entry ui-deployment.yaml bunkerweb-ui LOG_TYPES "stderr syslog"; then
+        log_error "    ✗ ui.extraEnvs LOG_SYSLOG_ADDRESS must win on the UI, with one entry"
+        return 1
+    fi
+    log_success "    ✓ UI uses 127.0.0.1:514, an explicit address wins everywhere, extraEnvs win on the UI"
+
     log_info "  Testing scheduler extraEnvs override NGINX log destinations"
     if ! render --set ui.logs.enabled=true --set scheduler.enabled=true \
         --set-json 'scheduler.extraEnvs=[{"name":"ACCESS_LOG_1","value":"/dev/stdout"},{"name":"ERROR_LOG_1","value":"stderr"}]'; then

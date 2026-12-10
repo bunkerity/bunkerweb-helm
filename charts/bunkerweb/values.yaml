@@ -1746,7 +1746,7 @@ ui:
     enabled: false
 
     # Syslog address for log forwarding
-    # Automatically set to Sidecar service if empty
+    # Automatically set to Sidecar service if empty (the UI container itself uses 127.0.0.1:514, its own sidecar)
     # Format: HOST:PORT "syslog-server:514" do not append Protocol, it's set to UDP by default and port 514.
     syslogAddress: ""
 
