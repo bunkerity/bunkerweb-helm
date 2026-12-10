@@ -173,4 +173,29 @@ spec:
 - name: UI_ALLOWED_HOSTS
   value: {{ .Values.settings.ui.allowedHosts | quote }}
 {{- end }}
+{{- /* Unquoted no/false in values.yaml is a boolean: render yes/no, and a string as is */}}
+{{- if kindIs "bool" .Values.settings.ui.loginThrottle }}
+- name: LOGIN_THROTTLE
+  value: {{ ternary "yes" "no" .Values.settings.ui.loginThrottle | quote }}
+{{- else if .Values.settings.ui.loginThrottle }}
+- name: LOGIN_THROTTLE
+  value: {{ .Values.settings.ui.loginThrottle | quote }}
+{{- end }}
+{{- if .Values.settings.ui.loginMaxAttempts }}
+- name: LOGIN_MAX_ATTEMPTS
+  value: {{ .Values.settings.ui.loginMaxAttempts | quote }}
+{{- end }}
+{{- if .Values.settings.ui.loginWindowMinutes }}
+- name: LOGIN_WINDOW_MINUTES
+  value: {{ .Values.settings.ui.loginWindowMinutes | quote }}
+{{- end }}
+{{- if .Values.settings.ui.loginLockoutMinutes }}
+- name: LOGIN_LOCKOUT_MINUTES
+  value: {{ .Values.settings.ui.loginLockoutMinutes | quote }}
+{{- end }}
+{{- /* A YAML 0 is falsy yet a valid hop count, so test nil and "" apart. nil (null, or the key absent after helm upgrade --reuse-values from chart 1.5.0) must render nothing: the UI exits on int("") */}}
+{{- if and (not (kindIs "invalid" .Values.settings.ui.proxyNumbers)) (ne (toString .Values.settings.ui.proxyNumbers) "") }}
+- name: PROXY_NUMBERS
+  value: {{ .Values.settings.ui.proxyNumbers | quote }}
+{{- end }}
 {{- end -}}

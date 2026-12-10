@@ -273,6 +273,26 @@ settings:
     # Example: "ui.example.com *.internal.example.com"
     allowedHosts: ""
 
+    # Login throttle: after loginMaxAttempts failed logins within loginWindowMinutes, the client
+    # IP or the username is locked for loginLockoutMinutes. Empty strings render no variable,
+    # so the upstream defaults apply.
+
+    # "no" or false turns the throttle off, any other value keeps it on (upstream default: on).
+    # "yes" or true renders "yes". BunkerWeb 1.6.18+
+    loginThrottle: ""
+    # Failed logins before the lock (integer of 1 or more, upstream default 5). BunkerWeb 1.6.18+
+    loginMaxAttempts: ""
+    # Minutes in which failed logins are counted (upstream default 15). BunkerWeb 1.6.18+
+    loginWindowMinutes: ""
+    # Minutes a locked IP or username stays locked (upstream default 15). BunkerWeb 1.6.18+
+    loginLockoutMinutes: ""
+    # Forwarding hops the UI trusts to read the client IP (PROXY_NUMBERS, upstream default 1,
+    # right when only BunkerWeb forwards to the UI). The throttle locks that IP, so a wrong
+    # count locks the proxy instead of the client. Set 0 when users reach the UI directly (for
+    # example kubectl port-forward), or more when extra trusted proxies sit in front.
+    # BunkerWeb 1.6.18+
+    proxyNumbers: ""
+
   api:
     # Authentication settings
     # https://docs.bunkerweb.io/latest/api/#authentication
