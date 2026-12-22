@@ -1,3 +1,4 @@
+{{- if .Values.controller.enabled -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -6,32 +7,37 @@ metadata:
     {{- include "bunkerweb.labels" . | nindent 4 }}
 rules:
   - apiGroups: [""]
-    resources: ["nodes", "services", "pods", "configmaps", "secrets"]
+    resources: ["services", "pods", "configmaps", "secrets"]
     verbs: ["get", "watch", "list"]
+  # node IPs for a NodePort status address; the target Service can be overridden with BUNKERWEB_SERVICE_NAME
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
   - apiGroups: ["networking.k8s.io"]
-    resources: ["ingresses"]
+    resources: ["ingresses", "ingressclasses"]
     verbs: ["get", "watch", "list"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["ingresses/status"]
-    verbs: ["get", "watch", "list", "patch"]
-  - apiGroups: ["networking.k8s.io"]
-    resources: ["ingressclasses"]
-    verbs: ["get", "watch", "list"]
+    verbs: ["get", "patch"]
+  # not gated on gatewayClass.enabled: Gateway mode can run against an externally managed GatewayClass
   - apiGroups: ["gateway.networking.k8s.io"]
     resources:
       - gatewayclasses
-      - gatewayclasses/status
       - gateways
-      - gateways/status
       - httproutes
-      - httproutes/status
       - tlsroutes
-      - tlsroutes/status
       - tcproutes
-      - tcproutes/status
       - udproutes
-      - udproutes/status
       - grpcroutes
+    verbs: ["get", "watch", "list"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources:
+      - gatewayclasses/status
+      - gateways/status
+      - httproutes/status
+      - tlsroutes/status
+      - tcproutes/status
+      - udproutes/status
       - grpcroutes/status
-      - referencegrants
-    verbs: ["get", "watch", "list", "patch", "update"]
+    verbs: ["patch"]
+{{- end }}

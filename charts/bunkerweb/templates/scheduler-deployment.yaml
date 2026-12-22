@@ -23,7 +23,10 @@ spec:
         {{- end }}
         bunkerweb.io/component: "scheduler"
     spec:
-      serviceAccountName: {{ include "bunkerweb.fullname" . }}
+      # explicit "default", not omitted: the API keeps the deprecated serviceAccount field otherwise,
+      # so the old SA name survives the upgrade and the pod fails once that SA is gone
+      serviceAccountName: default
+      automountServiceAccountToken: false
       {{- with .Values.scheduler.initContainers }}
       initContainers:
         {{- toYaml . | nindent 8 }}
