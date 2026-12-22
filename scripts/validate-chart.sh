@@ -704,6 +704,31 @@ test_mcp_websocket_token() {
     log_success "MCP websocket token tests completed"
 }
 
+test_controller_rbac() {
+    log_info "Testing controller RBAC and scheduler service account"
+    local output role scheduler
+    if ! render; then
+        log_error "    ✗ Failed to render default RBAC"
+        return 1
+    fi
+    role=$(source_block clusterrole.yaml)
+    scheduler=$(source_block scheduler-deployment.yaml)
+    if ! contains "$role" "kind: ClusterRole" \
+        || [[ "$role" != *$'resources: ["nodes"]\n    verbs: ["list"]'* ]] \
+        || ! contains "$role" "gateways/status" || ! contains "$role" 'verbs: ["patch"]' \
+        || contains "$role" '"update"' || contains "$role" "referencegrants"; then
+        log_error "    ✗ ClusterRole must grant list-only node access and patch-only Gateway status writes"
+    fi
+    if ! contains "$scheduler" "      automountServiceAccountToken: false" || ! contains "$scheduler" "      serviceAccountName: default"; then
+        log_error "    ✗ Scheduler must disable token automount and use the default service account"
+    fi
+    if ! render --set controller.enabled=false || grep -Eq '^kind: (ClusterRole|ClusterRoleBinding|ServiceAccount)$' <<< "$output"; then
+        log_error "    ✗ Disabled controller must render no ClusterRole, ClusterRoleBinding or ServiceAccount"
+    fi
+    [[ $EXIT_CODE -eq 0 ]] || return 1
+    log_success "    ✓ Controller RBAC tightened, follows controller.enabled, scheduler token disabled"
+}
+
 # Test specific BunkerWeb configurations
 test_bunkerweb_specific() {
     log_info "Testing BunkerWeb-specific configurations..."
@@ -1307,6 +1332,7 @@ main() {
     check_prerequisites
     run_helm_lint
     test_template_generation
+    test_controller_rbac
     test_bunkerweb_specific
     test_extra_envs_dedupe
     test_mcp_extras
