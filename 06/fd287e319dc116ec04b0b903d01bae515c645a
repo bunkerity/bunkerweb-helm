@@ -1,0 +1,31 @@
+charts/bunkerweb/Chart.yaml
+  s_a6ab187b2ee351::t_076db30d20fc2c 18
+AGENTS.md
+  s_a6ab187b2ee351::t_076db30d20fc2c 7
+CHANGELOG.md
+  s_b983db30956259::t_b3a12bed1d9b4c 14-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "06fd287e319dc116ec04b0b903d01bae515c645a",
+  "prompts": {},
+  "sessions": {
+    "s_a6ab187b2ee351": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29cb0-c76d-7691-a27b-8388ad882911",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    },
+    "s_b983db30956259": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df7477c5-870c-484d-846b-20363c55ef92",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "TheophileDiot <tdiot@bunkerity.com>"
+    }
+  }
+}
