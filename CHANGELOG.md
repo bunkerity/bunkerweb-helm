@@ -11,7 +11,9 @@ or `[CI]`.
 > initial-development note because those `0.0.x` numbers were reused across the `1.6.0-rc`
 > rollbacks.
 
-## Unreleased
+## v1.6.1 - 2026/12/22
+
+App version: `1.6.20`.
 
 - [SECURITY] The scheduler no longer mounts the controller's Kubernetes API token. Provide separate, least-privilege credentials for any scheduler init container or sidecar that relied on it. (Refs #163)
 - [SECURITY] With `controller.enabled=false`, the chart no longer creates the ServiceAccount, ClusterRole or ClusterRoleBinding. Move dependent workloads to their own service accounts and RBAC before upgrading. (Refs #163)
